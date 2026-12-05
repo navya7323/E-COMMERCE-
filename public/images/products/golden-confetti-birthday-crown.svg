@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#FAF4ED"/>
+      <stop offset="100%" stop-color="#F0E4D7"/>
+    </radialGradient>
+    <linearGradient id="creamBody" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F7EFE4"/>
+      <stop offset="50%" stop-color="#FFFDF9"/>
+      <stop offset="100%" stop-color="#EADAC7"/>
+    </linearGradient>
+    <linearGradient id="caramelDrip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D99B4E"/>
+      <stop offset="100%" stop-color="#B0722C"/>
+    </linearGradient>
+    <linearGradient id="marbleStand" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E5D9CD"/>
+      <stop offset="50%" stop-color="#F9F4EE"/>
+      <stop offset="100%" stop-color="#D8C8B8"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="800" fill="url(#bgGlow)"/>
+  <ellipse cx="400" cy="660" rx="220" ry="26" fill="#24140E" opacity="0.1"/>
+
+  <!-- Marble cake stand -->
+  <path d="M355 555 L445 555 L465 645 L335 645 Z" fill="url(#marbleStand)"/>
+  <ellipse cx="400" cy="645" rx="95" ry="16" fill="#D5C4B3"/>
+  <ellipse cx="400" cy="552" rx="225" ry="30" fill="#DDD0C1"/>
+  <ellipse cx="400" cy="544" rx="225" ry="28" fill="url(#marbleStand)"/>
+
+  <!-- Cake cylinder -->
+  <path d="M235 320 L235 520 A165 28 0 0 0 565 520 L565 320 Z" fill="url(#creamBody)"/>
+  <ellipse cx="400" cy="320" rx="165" ry="28" fill="#FFF8EE"/>
+
+  <!-- Confetti speckles -->
+  <g opacity="0.88">
+    <circle cx="275" cy="400" r="5" fill="#D4A359"/>
+    <circle cx="315" cy="465" r="4.5" fill="#D47479"/>
+    <circle cx="360" cy="390" r="4" fill="#9BB39B"/>
+    <circle cx="425" cy="450" r="5" fill="#D4A359"/>
+    <circle cx="485" cy="410" r="4.5" fill="#C97E7E"/>
+    <circle cx="525" cy="475" r="4" fill="#8EA6B8"/>
+    <circle cx="290" cy="495" r="4" fill="#D4A359"/>
+    <circle cx="450" cy="500" r="4.5" fill="#9BB39B"/>
+    <circle cx="390" cy="480" r="4" fill="#D47479"/>
+  </g>
+
+  <!-- Salted caramel drip -->
+  <path d="M235 320 A165 28 0 0 0 565 320 L565 348 Q550 398 538 352 Q522 425 505 356 Q486 402 470 350 Q450 436 432 354 Q412 405 395 352 Q374 440 355 352 Q335 395 316 350 Q296 420 278 352 Q256 392 235 346 Z" fill="url(#caramelDrip)"/>
+  <ellipse cx="400" cy="320" rx="165" ry="28" fill="#C9883D"/>
+
+  <!-- Golden Macaron Crown -->
+  <g transform="translate(305, 255)">
+    <ellipse cx="0" cy="24" rx="34" ry="12" fill="#E8C27A"/>
+    <ellipse cx="0" cy="18" rx="32" ry="8" fill="#7B4E2D"/>
+    <ellipse cx="0" cy="10" rx="34" ry="13" fill="#F4D392"/>
+  </g>
+  <g transform="translate(400, 240)">
+    <ellipse cx="0" cy="24" rx="36" ry="13" fill="#DFB468"/>
+    <ellipse cx="0" cy="18" rx="34" ry="8" fill="#653B20"/>
+    <ellipse cx="0" cy="9" rx="36" ry="14" fill="#F7DA9E"/>
+    <path d="M-12 2 L6 -2 L14 6 L-4 9 Z" fill="#D4A359" opacity="0.85"/>
+  </g>
+  <g transform="translate(495, 255)">
+    <ellipse cx="0" cy="24" rx="34" ry="12" fill="#E8C27A"/>
+    <ellipse cx="0" cy="18" rx="32" ry="8" fill="#7B4E2D"/>
+    <ellipse cx="0" cy="10" rx="34" ry="13" fill="#F4D392"/>
+  </g>
+</svg>

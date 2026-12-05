@@ -1,0 +1,23 @@
+# CAKETATTVA Supabase Local & Edge Function Configuration
+project_id = "caketattva"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage"]
+
+[auth]
+enable_signup = true
+
+[functions.create-razorpay-order]
+verify_jwt = false
+
+[functions.razorpay-webhook]
+# Razorpay webhooks authenticate via HMAC-SHA256 x-razorpay-signature header
+verify_jwt = false
+
+[functions.generate-gst-invoice]
+verify_jwt = false
+
+[functions.send-order-notification]
+verify_jwt = false

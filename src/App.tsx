@@ -1,0 +1,141 @@
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from '@/context/AuthContext';
+import { LandingPage } from '@/pages/LandingPage';
+
+const CatalogPage = lazy(() => import('@/pages/CatalogPage').then((m) => ({ default: m.CatalogPage })));
+const ProductDetailPage = lazy(() =>
+  import('@/pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })),
+);
+const CreateYourCakePage = lazy(() =>
+  import('@/pages/CreateYourCakePage').then((m) => ({ default: m.CreateYourCakePage })),
+);
+const CheckoutPage = lazy(() => import('@/pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
+const ProfilePage = lazy(() => import('@/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const TrackOrderPage = lazy(() => import('@/pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
+const AboutPage = lazy(() => import('@/pages/EditorialInfoPages').then((m) => ({ default: m.AboutPage })));
+const ReviewsPage = lazy(() => import('@/pages/EditorialInfoPages').then((m) => ({ default: m.ReviewsPage })));
+const ContactPage = lazy(() => import('@/pages/EditorialInfoPages').then((m) => ({ default: m.ContactPage })));
+
+const AdminLoginPage = lazy(() =>
+  import('@/pages/admin/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })),
+);
+const AdminLayout = lazy(() =>
+  import('@/components/admin/AdminLayout').then((m) => ({ default: m.AdminLayout })),
+);
+const AdminDashboardPage = lazy(() =>
+  import('@/pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
+);
+const AdminCatalogPage = lazy(() =>
+  import('@/pages/admin/AdminCatalogPage').then((m) => ({ default: m.AdminCatalogPage })),
+);
+const AdminSuppliersPage = lazy(() =>
+  import('@/pages/admin/AdminSuppliersPage').then((m) => ({ default: m.AdminSuppliersPage })),
+);
+const AdminOrdersPage = lazy(() =>
+  import('@/pages/admin/AdminOrdersPage').then((m) => ({ default: m.AdminOrdersPage })),
+);
+const AdminMarketingPage = lazy(() =>
+  import('@/pages/admin/AdminMarketingPage').then((m) => ({ default: m.AdminMarketingPage })),
+);
+const AdminCustomersPage = lazy(() =>
+  import('@/pages/admin/AdminCustomersPage').then((m) => ({ default: m.AdminCustomersPage })),
+);
+const AdminTaxSettingsPage = lazy(() =>
+  import('@/pages/admin/AdminTaxSettingsPage').then((m) => ({ default: m.AdminTaxSettingsPage })),
+);
+const AdminShippingPage = lazy(() =>
+  import('@/pages/admin/AdminShippingPage').then((m) => ({ default: m.AdminShippingPage })),
+);
+const AdminStaffPage = lazy(() =>
+  import('@/pages/admin/AdminStaffPage').then((m) => ({ default: m.AdminStaffPage })),
+);
+const AdminLogsPage = lazy(() =>
+  import('@/pages/admin/AdminLogsPage').then((m) => ({ default: m.AdminLogsPage })),
+);
+const AdminBusinessSettingsPage = lazy(() =>
+  import('@/pages/admin/AdminBusinessSettingsPage').then((m) => ({
+    default: m.AdminBusinessSettingsPage,
+  })),
+);
+
+const StaffLayout = lazy(() =>
+  import('@/components/staff/StaffLayout').then((m) => ({ default: m.StaffLayout })),
+);
+const ProductManagerWorkspace = lazy(() =>
+  import('@/pages/staff/ProductManagerWorkspace').then((m) => ({
+    default: m.ProductManagerWorkspace,
+  })),
+);
+const OrderManagerWorkspace = lazy(() =>
+  import('@/pages/staff/OrderManagerWorkspace').then((m) => ({
+    default: m.OrderManagerWorkspace,
+  })),
+);
+const DeliveryStaffWorkspace = lazy(() =>
+  import('@/pages/staff/DeliveryStaffWorkspace').then((m) => ({
+    default: m.DeliveryStaffWorkspace,
+  })),
+);
+const AccountantWorkspace = lazy(() =>
+  import('@/pages/staff/AccountantWorkspace').then((m) => ({ default: m.AccountantWorkspace })),
+);
+
+function RouteLoader() {
+  return (
+    <div className="min-h-screen bg-[var(--bg-cream-primary)] flex items-center justify-center">
+      <p className="eyebrow-label text-[var(--text-espresso-secondary)]">CAKETATTVA…</p>
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Suspense fallback={<RouteLoader />}>
+          <Routes>
+            {/* Customer Editorial Storefront */}
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/our-cakes" element={<CatalogPage />} />
+            <Route path="/cakes/:slug" element={<ProductDetailPage />} />
+            <Route path="/create-your-cake" element={<CreateYourCakePage />} />
+            <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/track-order" element={<TrackOrderPage />} />
+            <Route path="/orders/:orderNumber" element={<TrackOrderPage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/reviews" element={<ReviewsPage />} />
+            <Route path="/contact" element={<ContactPage />} />
+
+            {/* Admin Login & Role-Guarded Console */}
+            <Route path="/admin/login" element={<AdminLoginPage />} />
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<AdminDashboardPage />} />
+              <Route path="catalog" element={<AdminCatalogPage />} />
+              <Route path="suppliers" element={<AdminSuppliersPage />} />
+              <Route path="orders" element={<AdminOrdersPage />} />
+              <Route path="marketing" element={<AdminMarketingPage />} />
+              <Route path="customers" element={<AdminCustomersPage />} />
+              <Route path="tax-settings" element={<AdminTaxSettingsPage />} />
+              <Route path="shipping" element={<AdminShippingPage />} />
+              <Route path="staff" element={<AdminStaffPage />} />
+              <Route path="logs" element={<AdminLogsPage />} />
+              <Route path="settings" element={<AdminBusinessSettingsPage />} />
+            </Route>
+
+            {/* Role-Restricted Staff Portal */}
+            <Route path="/staff" element={<StaffLayout />}>
+              <Route path="catalog" element={<ProductManagerWorkspace />} />
+              <Route path="kitchen" element={<OrderManagerWorkspace />} />
+              <Route path="deliveries" element={<DeliveryStaffWorkspace />} />
+              <Route path="ledger" element={<AccountantWorkspace />} />
+            </Route>
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
+
+export default App;

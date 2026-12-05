@@ -1,0 +1,196 @@
+@import './tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--bg-cream-primary);
+    color: var(--text-espresso-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-cream-primary);
+    color: var(--text-espresso-primary);
+    overflow-x: hidden;
+  }
+
+  /* Accessible visible focus rings from DESIGN.md Sec 15 */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--accent-gold-warm);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  .editorial-container {
+    width: 100%;
+    max-width: var(--container-max);
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  @media (min-width: 768px) {
+    .editorial-container {
+      padding-left: 32px;
+      padding-right: 32px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .editorial-container {
+      padding-left: 40px;
+      padding-right: 40px;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .editorial-container {
+      padding-left: 64px;
+      padding-right: 64px;
+    }
+  }
+
+  .display-h1 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 38px;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+  }
+
+  @media (min-width: 1024px) {
+    .display-h1 {
+      font-size: 52px;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .display-h1 {
+      font-size: 64px;
+    }
+  }
+
+  .display-h2 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 30px;
+    line-height: 1.12;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+  }
+
+  @media (min-width: 1024px) {
+    .display-h2 {
+      font-size: 44px;
+    }
+  }
+
+  .eyebrow-label {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: 10px;
+    line-height: 1.2;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  @media (min-width: 1024px) {
+    .eyebrow-label {
+      font-size: 11px;
+    }
+  }
+
+  .nav-micro-label {
+    font-family: var(--font-sans);
+    font-weight: 500;
+    font-size: 11px;
+    line-height: 1;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .script-annotation {
+    font-family: var(--font-script);
+    font-size: 17px;
+    line-height: 1.15;
+    transform: rotate(-9deg);
+    display: inline-block;
+  }
+
+  @media (min-width: 1024px) {
+    .script-annotation {
+      font-size: 20px;
+    }
+  }
+
+  .arch-card {
+    border-radius: 105px 105px 20px 20px;
+  }
+}
+
+/* ==========================================================================
+   Script-Safe Typography Overrides for Kannada (kn) & Hindi (hi)
+   Prevents uppercase distortion and negative tracking on Indic ligatures.
+   ========================================================================== */
+html[lang='kn'] .display-h1,
+html[lang='hi'] .display-h1,
+html[lang='kn'] .display-h2,
+html[lang='hi'] .display-h2,
+html[lang='kn'] .eyebrow-label,
+html[lang='hi'] .eyebrow-label,
+html[lang='kn'] .nav-micro-label,
+html[lang='hi'] .nav-micro-label,
+[data-locale='kn'] .uppercase,
+[data-locale='hi'] .uppercase {
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+}
+
+html[lang='kn'] .display-h1,
+html[lang='hi'] .display-h1 {
+  line-height: 1.24;
+}
+
+html[lang='kn'] .display-h2,
+html[lang='hi'] .display-h2 {
+  line-height: 1.26;
+}
+
+html[lang='kn'] .script-annotation,
+html[lang='hi'] .script-annotation {
+  font-family: var(--font-display);
+  font-style: normal;
+  transform: rotate(-4deg);
+}
+
+/* ==========================================================================
+   Reduced Motion Safeguard (DESIGN.md Sec 15)
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
+  <defs>
+    <radialGradient id="bgBot" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#FAF4ED"/>
+      <stop offset="100%" stop-color="#EFE3D5"/>
+    </radialGradient>
+    <linearGradient id="blushButtercream" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F6EAE3"/>
+      <stop offset="50%" stop-color="#FDF8F4"/>
+      <stop offset="100%" stop-color="#EAD8CF"/>
+    </linearGradient>
+    <linearGradient id="pedestal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E4D7C9"/>
+      <stop offset="50%" stop-color="#FAF5EE"/>
+      <stop offset="100%" stop-color="#D4C3B2"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="800" fill="url(#bgBot)"/>
+  <ellipse cx="400" cy="665" rx="215" ry="24" fill="#24140E" opacity="0.1"/>
+
+  <!-- Pedestal -->
+  <path d="M362 560 L438 560 L458 648 L342 648 Z" fill="url(#pedestal)"/>
+  <ellipse cx="400" cy="648" rx="90" ry="15" fill="#D0BFB0"/>
+  <ellipse cx="400" cy="556" rx="215" ry="26" fill="#DCCEC0"/>
+  <ellipse cx="400" cy="548" rx="215" ry="25" fill="url(#pedestal)"/>
+
+  <!-- Textured Cake Body -->
+  <path d="M242 300 L242 522 A158 26 0 0 0 558 522 L558 300 Z" fill="url(#blushButtercream)"/>
+  <ellipse cx="400" cy="300" rx="158" ry="26" fill="#FBF5EE"/>
+
+  <!-- Palette-knifed sage leaves & stems -->
+  <path d="M310 510 Q325 430 355 375" stroke="#6E8268" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M475 512 Q458 430 432 370" stroke="#6E8268" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <ellipse cx="320" cy="450" rx="22" ry="10" transform="rotate(-35 320 450)" fill="#899E82"/>
+  <ellipse cx="355" cy="415" rx="20" ry="9" transform="rotate(25 355 415)" fill="#9EB296"/>
+  <ellipse cx="465" cy="455" rx="22" ry="10" transform="rotate(32 465 455)" fill="#899E82"/>
+  <ellipse cx="430" cy="408" rx="20" ry="9" transform="rotate(-24 430 408)" fill="#9EB296"/>
+
+  <!-- Sculpted Blush Buttercream Florals -->
+  <g transform="translate(362, 378)">
+    <circle cx="0" cy="0" r="28" fill="#E6A9AD"/>
+    <circle cx="-12" cy="-6" r="18" fill="#F2C3C6"/>
+    <circle cx="10" cy="-4" r="16" fill="#DCA0A5"/>
+    <circle cx="0" cy="4" r="12" fill="#FFF2E6"/>
+  </g>
+  <g transform="translate(424, 425)">
+    <circle cx="0" cy="0" r="24" fill="#D89298"/>
+    <circle cx="-9" cy="-4" r="14" fill="#EEB8BC"/>
+    <circle cx="8" cy="3" r="10" fill="#FCECDD"/>
+  </g>
+  <g transform="translate(396, 290)">
+    <circle cx="-36" cy="4" r="16" fill="#E6A9AD"/>
+    <circle cx="0" cy="-6" r="22" fill="#F1BEC2"/>
+    <circle cx="34" cy="4" r="15" fill="#899E82"/>
+    <circle cx="-18" cy="8" r="12" fill="#FFF5EA"/>
+  </g>
+</svg>

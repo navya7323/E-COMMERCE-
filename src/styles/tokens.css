@@ -1,0 +1,49 @@
+/* ==========================================================================
+   CAKETATTVA Design System Tokens
+   Strict source of truth: DESIGN.md (Tactile Editorial Luxury)
+   ========================================================================== */
+
+:root {
+  /* 2.1 Surface & Background Tokens */
+  --bg-cream-primary: #F4ECE4;
+  --bg-cream-soft: #F8F2EC;
+  --bg-surface-card-light: #FDFBF9;
+  --bg-pill-glass: rgba(255, 255, 255, 0.72);
+  --bg-espresso-deep: #24140E;
+  --bg-espresso-card: #321D15;
+  --bg-espresso-elevated: #3E251B;
+
+  /* 2.2 Typography & Ink Tokens */
+  --text-espresso-primary: #23140E;
+  --text-espresso-secondary: #5C473E;
+  --text-espresso-muted: #8C766C;
+  --text-cream-primary: #F6EFE8;
+  --text-cream-secondary: #CBBBA9;
+  --text-cream-muted: #9A8577;
+
+  /* 2.3 Brand Accent, Status & Border Tokens */
+  --accent-cocoa-cta: #2D1912;
+  --accent-gold-warm: #C89B6E;
+  --accent-berry-rose: #B85D66;
+  --border-light-subtle: rgba(35, 20, 14, 0.12);
+  --border-dark-subtle: rgba(246, 239, 232, 0.16);
+  --watermark-ink: rgba(35, 20, 14, 0.04);
+
+  /* 3.1 Font Families (with Indic script-safe fallbacks) */
+  --font-display: 'Cormorant Garamond', 'Noto Serif Kannada', 'Noto Sans Devanagari', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans Kannada', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  --font-script: 'Caveat', 'Noto Serif Kannada', 'Noto Sans Devanagari', cursive;
+
+  /* 9. Shadows & Grounding */
+  --shadow-pill-float: 0 10px 28px -6px rgba(35, 20, 14, 0.10);
+  --shadow-card-subtle: 0 8px 24px -8px rgba(35, 20, 14, 0.06);
+  --shadow-pedestal-ambient: radial-gradient(ellipse at center, rgba(35, 20, 14, 0.22) 0%, transparent 70%);
+
+  /* 10. Motion Curve */
+  --ease-luxury: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layout Rhythm */
+  --container-max: 1280px;
+  --header-height-desktop: 80px;
+  --header-height-mobile: 64px;
+}

@@ -1,0 +1,740 @@
+import { INITIAL_ADMIN_V2_DEMO, type AdminV2DemoState } from '@/data/adminV2DemoSeed';
+import { advanceDemoOrders, syncLiveSupabaseOrderStatuses } from '@/lib/orderLifecycle';
+import {
+  resolveProductGallery,
+  resolveProductPrimaryImage,
+  resolveVariantImage,
+} from '@/lib/productMedia';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import type {
+  AdminActivityLogItem,
+  AdminBannerSection,
+  AdminBrand,
+  AdminBusinessConfig,
+  AdminCategory,
+  AdminCouponRow,
+  AdminDeliverySlot,
+  AdminGstRate,
+  AdminInventoryLog,
+  AdminNotificationItem,
+  AdminOrderSnapshot,
+  AdminProductFull,
+  AdminProductVariant,
+  AdminShippingZone,
+  AdminStaffUserRow,
+  AdminSubcategory,
+  AdminSupplier,
+} from '@/types/adminV2';
+import type { ReviewItem } from '@/types/admin';
+import type { StaffRole } from '@/types/database';
+
+const DEMO_V2_KEY = 'caketattva-admin-v2-demo-v2';
+
+function readDemo(): AdminV2DemoState {
+  try {
+    const raw = localStorage.getItem(DEMO_V2_KEY);
+    if (raw) return JSON.parse(raw) as AdminV2DemoState;
+  } catch {
+    // ignore
+  }
+  localStorage.setItem(DEMO_V2_KEY, JSON.stringify(INITIAL_ADMIN_V2_DEMO));
+  return structuredClone(INITIAL_ADMIN_V2_DEMO);
+}
+
+function writeDemo(state: AdminV2DemoState, logEntry?: Omit<AdminActivityLogItem, 'id' | 'created_at'>) {
+  if (logEntry) {
+    state.activityLogs.unshift({
+      ...logEntry,
+      id: `al-${Date.now()}`,
+      created_at: new Date().toISOString(),
+    });
+  }
+  localStorage.setItem(DEMO_V2_KEY, JSON.stringify(state));
+}
+
+function uid(prefix: string) {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export const adminV2Service = {
+  // --------------------------------------------------------------------------
+  // DASHBOARD, NOTIFICATIONS & LOGS
+  // --------------------------------------------------------------------------
+  async listNotifications(): Promise<AdminNotificationItem[]> {
+    if (!isSupabaseConfigured) return readDemo().notifications;
+    const { data, error } = await supabase
+      .from('notifications')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminNotificationItem[];
+  },
+
+  async markNotificationRead(id: string): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.notifications = s.notifications.map((n) => (n.id === id ? { ...n, is_read: true } : n));
+      writeDemo(s);
+      return;
+    }
+    await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+  },
+
+  async listActivityLogs(): Promise<AdminActivityLogItem[]> {
+    if (!isSupabaseConfigured) return readDemo().activityLogs;
+    const { data, error } = await supabase
+      .from('activity_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminActivityLogItem[];
+  },
+
+  // --------------------------------------------------------------------------
+  // BRANDS / COLLECTIONS
+  // --------------------------------------------------------------------------
+  async listBrands(): Promise<AdminBrand[]> {
+    if (!isSupabaseConfigured) return readDemo().brands;
+    const { data, error } = await supabase.from('brands').select('*').order('display_order');
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminBrand[];
+  },
+
+  async upsertBrand(input: Omit<AdminBrand, 'id'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      if (input.id) {
+        s.brands = s.brands.map((b) => (b.id === input.id ? { ...b, ...input, id: b.id } : b));
+      } else {
+        s.brands.push({ ...input, id: uid('br') });
+      }
+      writeDemo(s, { actor_id: 'u-admin', actor_role: 'super_admin', action: input.id ? 'UPDATE' : 'INSERT', entity_type: 'brands', entity_id: input.id ?? null, old_data: null, new_data: { name: input.name } });
+      return;
+    }
+    const { id, ...payload } = input;
+    const { error } = id
+      ? await supabase.from('brands').update(payload).eq('id', id)
+      : await supabase.from('brands').insert(payload);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteBrand(id: string): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.brands = s.brands.filter((b) => b.id !== id);
+      writeDemo(s);
+      return;
+    }
+    const { error } = await supabase.from('brands').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  // --------------------------------------------------------------------------
+  // CATEGORIES & SUBCATEGORIES
+  // --------------------------------------------------------------------------
+  async listCategories(): Promise<AdminCategory[]> {
+    if (!isSupabaseConfigured) return readDemo().categories;
+    const { data, error } = await supabase.from('categories').select('*').order('display_order');
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminCategory[];
+  },
+
+  async upsertCategory(input: Omit<AdminCategory, 'id'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      if (input.id) {
+        s.categories = s.categories.map((c) => (c.id === input.id ? { ...c, ...input, id: c.id } : c));
+      } else {
+        s.categories.push({ ...input, id: uid('cat') });
+      }
+      writeDemo(s, { actor_id: 'u-admin', actor_role: 'product_manager', action: input.id ? 'UPDATE' : 'INSERT', entity_type: 'categories', entity_id: input.id ?? null, old_data: null, new_data: { name: input.name } });
+      return;
+    }
+    const { id, ...payload } = input;
+    const { error } = id
+      ? await supabase.from('categories').update(payload).eq('id', id)
+      : await supabase.from('categories').insert(payload);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteCategory(id: string): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.categories = s.categories.filter((c) => c.id !== id);
+      writeDemo(s);
+      return;
+    }
+    const { error } = await supabase.from('categories').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  async listSubcategories(): Promise<AdminSubcategory[]> {
+    if (!isSupabaseConfigured) return readDemo().subcategories;
+    const { data, error } = await supabase.from('subcategories').select('*').order('display_order');
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminSubcategory[];
+  },
+
+  async upsertSubcategory(input: Omit<AdminSubcategory, 'id'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      if (input.id) {
+        s.subcategories = s.subcategories.map((sub) => (sub.id === input.id ? { ...sub, ...input, id: sub.id } : sub));
+      } else {
+        s.subcategories.push({ ...input, id: uid('sub') });
+      }
+      writeDemo(s);
+      return;
+    }
+    const { id, ...payload } = input;
+    const { error } = id
+      ? await supabase.from('subcategories').update(payload).eq('id', id)
+      : await supabase.from('subcategories').insert(payload);
+    if (error) throw new Error(error.message);
+  },
+
+  // --------------------------------------------------------------------------
+  // SUPPLIERS & INVENTORY LOGS
+  // --------------------------------------------------------------------------
+  async listSuppliers(): Promise<AdminSupplier[]> {
+    if (!isSupabaseConfigured) return readDemo().suppliers;
+    const { data, error } = await supabase.from('suppliers').select('*').order('name');
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminSupplier[];
+  },
+
+  async upsertSupplier(input: Omit<AdminSupplier, 'id'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      if (input.id) {
+        s.suppliers = s.suppliers.map((sup) => (sup.id === input.id ? { ...sup, ...input, id: sup.id } : sup));
+      } else {
+        s.suppliers.push({ ...input, id: uid('sup') });
+      }
+      writeDemo(s, { actor_id: 'u-admin', actor_role: 'product_manager', action: input.id ? 'UPDATE' : 'INSERT', entity_type: 'suppliers', entity_id: input.id ?? null, old_data: null, new_data: { name: input.name } });
+      return;
+    }
+    const { id, ...payload } = input;
+    const { error } = id
+      ? await supabase.from('suppliers').update(payload).eq('id', id)
+      : await supabase.from('suppliers').insert(payload);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteSupplier(id: string): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.suppliers = s.suppliers.filter((sup) => sup.id !== id);
+      writeDemo(s);
+      return;
+    }
+    const { error } = await supabase.from('suppliers').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  async listInventoryLogs(): Promise<AdminInventoryLog[]> {
+    if (!isSupabaseConfigured) return readDemo().inventoryLogs;
+    const { data, error } = await supabase
+      .from('inventory_logs')
+      .select('*, variant:product_variants(sku), supplier:suppliers(name)')
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+      id: String(row.id),
+      variant_id: String(row.variant_id),
+      variant_sku: (row.variant as { sku?: string } | null)?.sku,
+      supplier_id: (row.supplier_id as string | null) ?? null,
+      supplier_name: (row.supplier as { name?: string } | null)?.name,
+      change_qty: Number(row.change_qty),
+      reason: String(row.reason),
+      performed_by: (row.performed_by as string | null) ?? null,
+      created_at: String(row.created_at),
+    }));
+  },
+
+  async logStockAdjustment(input: {
+    variantId: string;
+    supplierId: string | null;
+    changeQty: number;
+    reason: string;
+  }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      let matchedSku = '';
+      s.products = s.products.map((p) => ({
+        ...p,
+        variants: p.variants.map((v) => {
+          if (v.id === input.variantId) {
+            matchedSku = v.sku;
+            return { ...v, stock_quantity: Math.max(0, v.stock_quantity + input.changeQty) };
+          }
+          return v;
+        }),
+      }));
+      const supName = s.suppliers.find((sp) => sp.id === input.supplierId)?.name;
+      s.inventoryLogs.unshift({
+        id: uid('il'),
+        variant_id: input.variantId,
+        variant_sku: matchedSku,
+        supplier_id: input.supplierId,
+        supplier_name: supName,
+        change_qty: input.changeQty,
+        reason: input.reason,
+        performed_by: 'Admin',
+        created_at: new Date().toISOString(),
+      });
+      writeDemo(s);
+      return;
+    }
+
+    const { data: currVar } = await supabase
+      .from('product_variants')
+      .select('stock_quantity')
+      .eq('id', input.variantId)
+      .single();
+
+    const nextQty = Math.max(0, Number((currVar as { stock_quantity?: number } | null)?.stock_quantity ?? 0) + input.changeQty);
+    await supabase.from('product_variants').update({ stock_quantity: nextQty }).eq('id', input.variantId);
+    await supabase.from('inventory_logs').insert({
+      variant_id: input.variantId,
+      supplier_id: input.supplierId,
+      change_qty: input.changeQty,
+      reason: input.reason,
+    });
+  },
+
+  // --------------------------------------------------------------------------
+  // PRODUCTS, MULTI-IMAGES & VARIANTS
+  // --------------------------------------------------------------------------
+  async uploadProductImage(file: File): Promise<string> {
+    if (!isSupabaseConfigured) {
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Failed to read image'));
+        reader.readAsDataURL(file);
+      });
+    }
+    const ext = file.name.split('.').pop() || 'webp';
+    const path = `products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await supabase.storage.from('product-media').upload(path, file, {
+      contentType: file.type,
+      upsert: false,
+    });
+    if (error) throw new Error(error.message);
+    const { data } = supabase.storage.from('product-media').getPublicUrl(path);
+    return data.publicUrl;
+  },
+
+  async listProducts(): Promise<AdminProductFull[]> {
+    const hydrate = (rows: AdminProductFull[]): AdminProductFull[] =>
+      rows.map((p) => {
+        const gallery = resolveProductGallery(
+          p.slug,
+          (p.images ?? []).map((img) => img.image_url).filter(Boolean),
+        );
+        const images =
+          p.images && p.images.length > 0
+            ? p.images
+            : gallery.map((url, idx) => ({
+                id: `media-${p.id}-${idx}`,
+                product_id: p.id,
+                image_url: url,
+                alt_text: p.name,
+                display_order: idx,
+                is_primary: idx === 0,
+              }));
+        const primaryUrl =
+          images.find((i) => i.is_primary)?.image_url ??
+          resolveProductPrimaryImage(p.slug, images[0]?.image_url ?? null);
+
+        return {
+          ...p,
+          images,
+          variants: (p.variants ?? []).map((v) => ({
+            ...v,
+            image_url: resolveVariantImage(p.slug, v.sku, v.image_url, primaryUrl),
+          })),
+        };
+      });
+
+    if (!isSupabaseConfigured) return hydrate(readDemo().products);
+    const { data, error } = await supabase
+      .from('products')
+      .select('*, images:product_images(*), variants:product_variants(*)')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return hydrate((data ?? []) as AdminProductFull[]);
+  },
+
+  async upsertProduct(input: Omit<AdminProductFull, 'id'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      const prodId = input.id || uid('prod');
+      const normalized: AdminProductFull = {
+        ...input,
+        id: prodId,
+        images: input.images.map((img, i) => ({ ...img, id: img.id || uid('img'), product_id: prodId, display_order: i })),
+        variants: input.variants.map((v) => ({ ...v, id: v.id || uid('pv'), product_id: prodId })),
+      };
+      if (input.id) {
+        s.products = s.products.map((p) => (p.id === input.id ? normalized : p));
+      } else {
+        s.products.unshift(normalized);
+      }
+      writeDemo(s, { actor_id: 'u-admin', actor_role: 'product_manager', action: input.id ? 'UPDATE' : 'INSERT', entity_type: 'products', entity_id: prodId, old_data: null, new_data: { name: input.name, base_price: input.base_price } });
+      return;
+    }
+
+    const { id, images, variants, ...prodPayload } = input;
+    let prodId = id;
+    if (prodId) {
+      const { error } = await supabase.from('products').update(prodPayload).eq('id', prodId);
+      if (error) throw new Error(error.message);
+      await supabase.from('product_images').delete().eq('product_id', prodId);
+      await supabase.from('product_variants').delete().eq('product_id', prodId);
+    } else {
+      const { data, error } = await supabase.from('products').insert(prodPayload).select('id').single();
+      if (error) throw new Error(error.message);
+      prodId = (data as { id: string }).id;
+    }
+
+    if (images.length > 0) {
+      await supabase.from('product_images').insert(
+        images.map((img, idx) => ({
+          product_id: prodId,
+          image_url: img.image_url,
+          alt_text: img.alt_text,
+          display_order: idx,
+          is_primary: img.is_primary,
+        })),
+      );
+    }
+
+    if (variants.length > 0) {
+      const baseVariantRows = variants.map((v: AdminProductVariant) => ({
+        product_id: prodId,
+        sku: v.sku,
+        weight_label: v.weight_label,
+        dietary_type: v.dietary_type,
+        flavor_option: v.flavor_option,
+        color_finish: v.color_finish,
+        mrp: v.mrp,
+        selling_price: v.selling_price,
+        stock_quantity: v.stock_quantity,
+        daily_baking_limit: v.daily_baking_limit,
+        low_stock_threshold: v.low_stock_threshold,
+        image_url: v.image_url ?? null,
+        is_active: v.is_active,
+      }));
+      const { error: varErr } = await supabase.from('product_variants').insert(baseVariantRows);
+      if (varErr && varErr.message.includes('image_url')) {
+        await supabase.from('product_variants').insert(
+          baseVariantRows.map(({ image_url: _omit, ...rest }) => rest),
+        );
+      } else if (varErr) {
+        throw new Error(varErr.message);
+      }
+    }
+  },
+
+  async deleteProduct(id: string): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.products = s.products.filter((p) => p.id !== id);
+      writeDemo(s, { actor_id: 'u-admin', actor_role: 'product_manager', action: 'DELETE', entity_type: 'products', entity_id: id, old_data: null, new_data: null });
+      return;
+    }
+    const { error } = await supabase.from('products').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  // --------------------------------------------------------------------------
+  // GST RATES, SHIPPING ZONES, DELIVERY SLOTS & BUSINESS SETTINGS
+  // --------------------------------------------------------------------------
+  async listGstRates(): Promise<AdminGstRate[]> {
+    if (!isSupabaseConfigured) return readDemo().gstRates;
+    const { data, error } = await supabase.from('gst_rates').select('*').order('hsn_code');
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminGstRate[];
+  },
+
+  async upsertGstRate(input: Omit<AdminGstRate, 'id'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      if (input.id) {
+        s.gstRates = s.gstRates.map((g) => (g.id === input.id ? { ...g, ...input, id: g.id } : g));
+      } else {
+        s.gstRates.push({ ...input, id: uid('gst') });
+      }
+      writeDemo(s, { actor_id: 'u-admin', actor_role: 'super_admin', action: input.id ? 'UPDATE' : 'INSERT', entity_type: 'gst_rates', entity_id: input.id ?? null, old_data: null, new_data: { slab_name: input.slab_name } });
+      return;
+    }
+    const { id, ...payload } = input;
+    const { error } = id
+      ? await supabase.from('gst_rates').update(payload).eq('id', id)
+      : await supabase.from('gst_rates').insert(payload);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteGstRate(id: string): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.gstRates = s.gstRates.filter((g) => g.id !== id);
+      writeDemo(s);
+      return;
+    }
+    const { error } = await supabase.from('gst_rates').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  async listShippingZones(): Promise<AdminShippingZone[]> {
+    if (!isSupabaseConfigured) return readDemo().shippingZones;
+    const { data, error } = await supabase.from('shipping_zones').select('*').order('pincode');
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminShippingZone[];
+  },
+
+  async upsertShippingZone(input: Omit<AdminShippingZone, 'id'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      if (input.id) {
+        s.shippingZones = s.shippingZones.map((z) => (z.id === input.id ? { ...z, ...input, id: z.id } : z));
+      } else {
+        s.shippingZones.push({ ...input, id: uid('sz') });
+      }
+      writeDemo(s, { actor_id: 'u-admin', actor_role: 'store_manager', action: input.id ? 'UPDATE' : 'INSERT', entity_type: 'shipping_zones', entity_id: input.id ?? null, old_data: null, new_data: { pincode: input.pincode } });
+      return;
+    }
+    const { id, ...payload } = input;
+    const { error } = id
+      ? await supabase.from('shipping_zones').update(payload).eq('id', id)
+      : await supabase.from('shipping_zones').insert(payload);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteShippingZone(id: string): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.shippingZones = s.shippingZones.filter((z) => z.id !== id);
+      writeDemo(s);
+      return;
+    }
+    const { error } = await supabase.from('shipping_zones').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  async listDeliverySlots(): Promise<AdminDeliverySlot[]> {
+    if (!isSupabaseConfigured) return readDemo().deliverySlots;
+    const { data, error } = await supabase.from('delivery_slots').select('*').order('start_time');
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminDeliverySlot[];
+  },
+
+  async upsertDeliverySlot(input: Omit<AdminDeliverySlot, 'id'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      if (input.id) {
+        s.deliverySlots = s.deliverySlots.map((sl) => (sl.id === input.id ? { ...sl, ...input, id: sl.id } : sl));
+      } else {
+        s.deliverySlots.push({ ...input, id: uid('ds') });
+      }
+      writeDemo(s);
+      return;
+    }
+    const { id, ...payload } = input;
+    const { error } = id
+      ? await supabase.from('delivery_slots').update(payload).eq('id', id)
+      : await supabase.from('delivery_slots').insert(payload);
+    if (error) throw new Error(error.message);
+  },
+
+  async getBusinessSettings(): Promise<AdminBusinessConfig> {
+    if (!isSupabaseConfigured) return readDemo().businessSettings;
+    const { data, error } = await supabase.from('business_settings').select('*').eq('id', 1).single();
+    if (error) throw new Error(error.message);
+    return data as AdminBusinessConfig;
+  },
+
+  async updateBusinessSettings(patch: Partial<AdminBusinessConfig>): Promise<AdminBusinessConfig> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.businessSettings = { ...s.businessSettings, ...patch };
+      writeDemo(s, { actor_id: 'u-admin', actor_role: 'super_admin', action: 'UPDATE', entity_type: 'business_settings', entity_id: '1', old_data: null, new_data: patch as Record<string, unknown> });
+      return s.businessSettings;
+    }
+    const { data, error } = await supabase
+      .from('business_settings')
+      .update(patch)
+      .eq('id', 1)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return data as AdminBusinessConfig;
+  },
+
+  // --------------------------------------------------------------------------
+  // ORDERS, INVOICES, COUPONS, BANNERS, CUSTOMERS, REVIEWS, STAFF
+  // --------------------------------------------------------------------------
+  async listOrders(): Promise<AdminOrderSnapshot[]> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      if (advanceDemoOrders(s.orders, false)) {
+        writeDemo(s);
+      }
+      return s.orders;
+    }
+    await syncLiveSupabaseOrderStatuses();
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*, items:order_items(*)')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminOrderSnapshot[];
+  },
+
+  async updateOrder(
+    orderId: string,
+    patch: Partial<Pick<AdminOrderSnapshot, 'order_status' | 'payment_status' | 'admin_notes'>>,
+  ): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.orders = s.orders.map((o) => (o.id === orderId ? { ...o, ...patch } : o));
+      writeDemo(s, { actor_id: 'u-admin', actor_role: 'order_manager', action: 'UPDATE', entity_type: 'orders', entity_id: orderId, old_data: null, new_data: patch as Record<string, unknown> });
+      return;
+    }
+    const { error } = await supabase.from('orders').update(patch).eq('id', orderId);
+    if (error) throw new Error(error.message);
+  },
+
+  async listCoupons(): Promise<AdminCouponRow[]> {
+    if (!isSupabaseConfigured) return readDemo().coupons;
+    const { data, error } = await supabase.from('coupons').select('*').order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminCouponRow[];
+  },
+
+  async upsertCoupon(input: Omit<AdminCouponRow, 'id' | 'used_count' | 'valid_from'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      if (input.id) {
+        s.coupons = s.coupons.map((c) => (c.id === input.id ? { ...c, ...input } : c));
+      } else {
+        s.coupons.unshift({ ...input, id: uid('cp'), used_count: 0, valid_from: new Date().toISOString() });
+      }
+      writeDemo(s);
+      return;
+    }
+    const { id, ...payload } = input;
+    const { error } = id
+      ? await supabase.from('coupons').update(payload).eq('id', id)
+      : await supabase.from('coupons').insert(payload);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteCoupon(id: string): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.coupons = s.coupons.filter((c) => c.id !== id);
+      writeDemo(s);
+      return;
+    }
+    await supabase.from('coupons').delete().eq('id', id);
+  },
+
+  async listBanners(): Promise<AdminBannerSection[]> {
+    if (!isSupabaseConfigured) return readDemo().banners;
+    const { data, error } = await supabase.from('banners_and_sections').select('*').order('display_order');
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminBannerSection[];
+  },
+
+  async upsertBanner(input: Omit<AdminBannerSection, 'id'> & { id?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      if (input.id) {
+        s.banners = s.banners.map((b) => (b.id === input.id ? { ...b, ...input, id: b.id } : b));
+      } else {
+        s.banners.push({ ...input, id: uid('bn') });
+      }
+      writeDemo(s);
+      return;
+    }
+    const { id, ...payload } = input;
+    const { error } = id
+      ? await supabase.from('banners_and_sections').update(payload).eq('id', id)
+      : await supabase.from('banners_and_sections').insert(payload);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteBanner(id: string): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.banners = s.banners.filter((b) => b.id !== id);
+      writeDemo(s);
+      return;
+    }
+    await supabase.from('banners_and_sections').delete().eq('id', id);
+  },
+
+  async listReviews(): Promise<ReviewItem[]> {
+    if (!isSupabaseConfigured) return readDemo().reviews;
+    const { data, error } = await supabase
+      .from('product_reviews')
+      .select('*, product:products(name), profile:profiles(full_name)')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+      id: String(row.id),
+      product_id: String(row.product_id),
+      product_name: (row.product as { name?: string } | null)?.name ?? 'Cake',
+      user_id: String(row.user_id),
+      order_id: (row.order_id as string | null) ?? null,
+      author_display_name: (row.profile as { full_name?: string } | null)?.full_name ?? 'Customer',
+      rating: Number(row.rating),
+      comment: String(row.review_text),
+      is_verified_purchase: Boolean(row.order_id),
+      is_approved: Boolean(row.is_approved),
+      is_featured_on_home: false,
+      admin_reply: (row.admin_reply as string | null) ?? null,
+      created_at: String(row.created_at),
+    }));
+  },
+
+  async updateReview(id: string, patch: { is_approved?: boolean; admin_reply?: string }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.reviews = s.reviews.map((r) => (r.id === id ? { ...r, ...patch } : r));
+      writeDemo(s);
+      return;
+    }
+    await supabase.from('product_reviews').update(patch).eq('id', id);
+  },
+
+  async listAllUsers(): Promise<AdminStaffUserRow[]> {
+    if (!isSupabaseConfigured) return readDemo().users;
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, full_name, email, phone, role, is_active, loyalty_points, created_at')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as AdminStaffUserRow[];
+  },
+
+  async updateUserRoleAndStatus(
+    userId: string,
+    patch: { role?: StaffRole | 'customer'; is_active?: boolean },
+  ): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.users = s.users.map((u) => (u.id === userId ? { ...u, ...patch } : u));
+      writeDemo(s, { actor_id: 'u-admin', actor_role: 'super_admin', action: 'UPDATE', entity_type: 'profiles', entity_id: userId, old_data: null, new_data: patch as Record<string, unknown> });
+      return;
+    }
+    const { error } = await supabase.from('profiles').update(patch).eq('id', userId);
+    if (error) throw new Error(error.message);
+  },
+};
