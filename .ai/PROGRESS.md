@@ -7,3 +7,4 @@
 | **Deliverable B** | Manual Supabase Setup & Verification Guide (`.ai/DEPLOYMENT.md`) | Completed | 100% |
 | **Deliverable C** | Complete `/admin` Panel (`/admin/login`, Dashboard, Catalog/Variants/DNA/Images, Suppliers, GST, Shipping, Settings, Orders/Invoices, Coupons/Banners, Customers/Reviews, Staff RBAC, Notifications & Audit Logs) | Completed | 100% |
 | **Deliverable D** | `.ai/` Documentation & Verification | Completed | 100% |
+| **Phase 2: Customer Website** | Complete storefront (`/`, `/our-cakes`, `/cakes`, `/category/:slug`, `/mood/:mood`, `/cakes/:slug`, `/product/:slug`, `/create-your-cake`, `/cart`, `/wishlist`, `/checkout`, `/profile`, `/login`, `/register`, `/account`, `/track-order`, 360° magic spin, PDP gallery/zoom/GST breakdown/reviews) | Completed | 100% |

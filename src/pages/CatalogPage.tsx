@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, Clock } from 'lucide-react';
 import { StorefrontShell } from '@/components/storefront/StorefrontShell';
 import { ProductCard } from '@/components/storefront/ProductCard';
@@ -20,6 +20,7 @@ export function CatalogPage() {
   const { city, pincode } = useLocationStore();
   const recentSlugs = useRecentlyViewedStore((s) => s.slugs);
 
+  const { slug: routeCategorySlug, mood: routeMoodSlug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -28,8 +29,12 @@ export function CatalogPage() {
   const [quickCakeProduct, setQuickCakeProduct] = useState<Product | null>(null);
 
   const [query, setQuery] = useState(searchParams.get('q') || '');
-  const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || 'all');
-  const [selectedMood, setSelectedMood] = useState(searchParams.get('mood') || 'all');
+  const [selectedCategory, setSelectedCategory] = useState(
+    routeCategorySlug || searchParams.get('category') || 'all',
+  );
+  const [selectedMood, setSelectedMood] = useState(
+    routeMoodSlug || searchParams.get('mood') || 'all',
+  );
   const [dietaryFilter, setDietaryFilter] = useState<'all' | 'eggless' | 'egg'>('all');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'same-day' | 'pre-order'>(
     searchParams.get('express') === 'true' ? 'same-day' : 'all',
@@ -39,10 +44,10 @@ export function CatalogPage() {
 
   useEffect(() => {
     setQuery(searchParams.get('q') || '');
-    setSelectedCategory(searchParams.get('category') || 'all');
-    setSelectedMood(searchParams.get('mood') || 'all');
+    setSelectedCategory(routeCategorySlug || searchParams.get('category') || 'all');
+    setSelectedMood(routeMoodSlug || searchParams.get('mood') || 'all');
     setAvailabilityFilter(searchParams.get('express') === 'true' ? 'same-day' : 'all');
-  }, [searchParams]);
+  }, [searchParams, routeCategorySlug, routeMoodSlug]);
 
   useEffect(() => {
     Promise.all([

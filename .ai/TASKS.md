@@ -13,3 +13,11 @@
 - [x] Build Orders, Custom Cake Photo Approval & Snapshot Invoices (`/admin/orders`)
 - [x] Build Coupons & CMS Banners (`/admin/marketing`), Customers & Reviews (`/admin/customers`), Staff RBAC (`/admin/staff`), and Activity Logs (`/admin/logs`)
 - [x] Update all `.ai/` memory files and verify `typecheck`, `test`, and `build`
+
+## Phase 2: Complete Customer-Facing Website
+- [x] Editorial Landing Page (`LandingPage.tsx`), Mood Selector (`MoodArchCard`), `360°` Turntable (`TurntableViewer` + `Magic360Stage`), Assembly Strip, Cake DNA, Approved Reviews, Dynamic CMS Hero (`banners_and_sections`)
+- [x] Multi-faceted Catalog & Search (`/our-cakes`, `/cakes`, `/category/:slug`, `/mood/:mood`, `/brand/:slug`), Quick Customize (`QuickCakeModal`), and 38-Item Bakery Menu (`menuCatalogData.ts` + `productMedia.ts`)
+- [x] Product Detail Pages (`/cakes/:slug`, `/product/:slug`) with multi-image gallery strip, lightbox zoom, variants/custom photo upload, live stock badge, MRP/discount, GST breakdown accordion, and review submission (`is_approved = false`)
+- [x] Cart Drawer (`CartDrawer.tsx`), Full Cart (`/cart`), Wishlist (`/wishlist`), Coupons, Pin-Code Delivery & Slot Scheduling, and Checkout (`/checkout` via `place_storefront_order`)
+- [x] Customer Auth & Account Portal (`/profile`, `/login`, `/register`, `/account` with Sign In/Up, Google OAuth, Profile/Language Edit, Address CRUD, Celebration Vault, Self-Serve Order Cancellation & 6-Stage Tracking `/track-order`)
+- [x] Verify `typecheck`, `test`, `build` and update `.ai/` memory files

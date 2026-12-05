@@ -19,7 +19,7 @@ import type {
   Product,
   ProductAddon,
 } from '@/types/database';
-import type { AdminOrderView, ReviewItem } from '@/types/admin';
+import type { AdminOrderView, HomepageBanner, ReviewItem } from '@/types/admin';
 import type { CartItem } from '@/store/useCartStore';
 
 export interface CustomerAddress {
@@ -483,6 +483,38 @@ export const storefrontService = {
 
   async getMoods(): Promise<Mood[]> {
     return DEFAULT_MOODS;
+  },
+
+  async getBanners(): Promise<HomepageBanner[]> {
+    if (!isSupabaseConfigured) {
+      return readDemoAdmin().banners.filter((b) => b.is_active);
+    }
+    const { data, error } = await supabase
+      .from('banners_and_sections')
+      .select('*')
+      .eq('is_active', true)
+      .order('display_order');
+    if (error || !data || data.length === 0) {
+      return readDemoAdmin().banners.filter((b) => b.is_active);
+    }
+    return (data as Array<Record<string, unknown>>).map((row) => ({
+      id: String(row.id),
+      placement: (row.section_type === 'hero_slide'
+        ? 'hero'
+        : row.section_type === 'cta_block'
+          ? 'footer_cta'
+          : 'promo_strip') as HomepageBanner['placement'],
+      eyebrow_i18n: { en: String(row.eyebrow || '') },
+      title_i18n: { en: String(row.title || '') },
+      subtitle_i18n: { en: String(row.subtitle || '') },
+      cta_label_i18n: { en: String(row.cta_label || '') },
+      cta_href: String(row.cta_href || '/our-cakes'),
+      image_url: (row.image_url as string | null) ?? null,
+      sort_order: Number(row.display_order ?? 0),
+      is_active: Boolean(row.is_active),
+      starts_at: null,
+      ends_at: null,
+    }));
   },
 
   async getAddons(): Promise<ProductAddon[]> {
@@ -1138,6 +1170,65 @@ export const storefrontService = {
       .from('orders')
       .update({ order_status: 'cancelled', admin_notes: reason })
       .eq('id', orderId);
+    if (error) throw new Error(error.message);
+  },
+
+  async submitProductReview(input: {
+    productId: string;
+    userId?: string | null;
+    authorName: string;
+    rating: number;
+    comment: string;
+  }): Promise<{ message: string }> {
+    const cleanRating = Math.min(5, Math.max(1, Math.round(input.rating)));
+    if (!isSupabaseConfigured || !input.userId) {
+      const state = readDemoAdmin();
+      state.reviews.unshift({
+        id: `rev-${Date.now()}`,
+        product_id: input.productId,
+        user_id: input.userId || 'guest',
+        order_id: null,
+        author_display_name: input.authorName.trim() || 'Guest Connoisseur',
+        rating: cleanRating,
+        comment: input.comment.trim(),
+        is_verified_purchase: Boolean(input.userId),
+        is_approved: false,
+        is_featured_on_home: false,
+        admin_reply: null,
+        created_at: new Date().toISOString(),
+      });
+      writeDemoAdmin(state);
+      return {
+        message: 'Thank you! Your review has been queued for pastry studio moderation.',
+      };
+    }
+
+    const { error } = await supabase.from('product_reviews').insert({
+      product_id: input.productId,
+      user_id: input.userId,
+      rating: cleanRating,
+      review_text: input.comment.trim(),
+      is_approved: false,
+    });
+    if (error) throw new Error(error.message);
+    return {
+      message: 'Thank you! Your review has been submitted for moderation.',
+    };
+  },
+
+  async updateCustomerProfile(
+    userId: string,
+    input: { fullName: string; phone: string; preferredLocale: 'en' | 'kn' | 'hi' },
+  ): Promise<void> {
+    if (!isSupabaseConfigured) return;
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        full_name: input.fullName.trim(),
+        phone: input.phone.trim() || null,
+        preferred_locale: input.preferredLocale,
+      })
+      .eq('id', userId);
     if (error) throw new Error(error.message);
   },
 

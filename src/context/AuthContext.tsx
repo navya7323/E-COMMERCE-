@@ -16,6 +16,12 @@ interface AuthContextValue {
   isDemoMode: boolean;
   demoRole: UserRole | null;
   signInWithEmail: (email: string, password: string) => Promise<{ error: string | null }>;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    fullName: string,
+    phone?: string,
+  ) => Promise<{ error: string | null; needsEmailConfirmation?: boolean }>;
   signInWithGoogle: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -133,6 +139,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error?.message ?? null };
   }
 
+  async function signUpWithEmail(email: string, password: string, fullName: string, phone?: string) {
+    if (!isSupabaseConfigured) {
+      return { error: 'Supabase is not configured. Using local preview mode.' };
+    }
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: fullName.trim(),
+          phone: phone?.trim() || null,
+        },
+      },
+    });
+    if (error) return { error: error.message };
+    return { error: null, needsEmailConfirmation: !data.session };
+  }
+
   async function signInWithGoogle() {
     if (!isSupabaseConfigured) {
       return { error: 'Supabase is not configured.' };
@@ -175,6 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isDemoMode: !isSupabaseConfigured,
         demoRole,
         signInWithEmail,
+        signUpWithEmail,
         signInWithGoogle,
         signOut,
         refreshProfile,

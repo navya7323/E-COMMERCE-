@@ -1,26 +1,48 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { MapPin, CalendarHeart, Heart, Award, Package, Plus, Trash2, LogOut, FileDown } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { MapPin, CalendarHeart, Heart, Award, Package, Plus, Trash2, LogOut, FileDown, UserCheck } from 'lucide-react';
 import { StorefrontShell } from '@/components/storefront/StorefrontShell';
 import { EditorialButton } from '@/components/ui/EditorialButton';
 import { storefrontService, type CelebrationReminder, type CustomerAddress } from '@/lib/storefrontService';
 import { downloadOrderInvoicePdf } from '@/lib/invoiceGenerator';
 import { useAuth } from '@/context/AuthContext';
+import { useLocaleStore } from '@/store/useLocaleStore';
 import type { Product } from '@/types/database';
 import type { AdminOrderView } from '@/types/admin';
 
 export function ProfilePage() {
-  const { user, profile, isDemoMode, signInWithEmail, signInWithGoogle, signOut } = useAuth();
+  const { pathname } = useLocation();
+  const { locale, setLocale } = useLocaleStore();
+  const {
+    user,
+    profile,
+    isDemoMode,
+    signInWithEmail,
+    signUpWithEmail,
+    signInWithGoogle,
+    signOut,
+    refreshProfile,
+  } = useAuth();
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const [reminders, setReminders] = useState<CelebrationReminder[]>([]);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<AdminOrderView[]>([]);
 
-  // Login form state
+  // Auth mode & form state
+  const [authMode, setAuthMode] = useState<'login' | 'register'>(() =>
+    pathname === '/register' ? 'register' : 'login',
+  );
+  const [fullNameInput, setFullNameInput] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authMsg, setAuthMsg] = useState<string | null>(null);
+
+  // Profile edit state
+  const [editFullName, setEditFullName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [profileSaveMsg, setProfileSaveMsg] = useState<string | null>(null);
 
   // Add Address form
   const [addrLabel, setAddrLabel] = useState('Home');
@@ -50,13 +72,53 @@ export function ProfilePage() {
   }
 
   useEffect(() => {
+    setAuthMode(pathname === '/register' ? 'register' : 'login');
+  }, [pathname]);
+
+  useEffect(() => {
+    if (profile) {
+      setEditFullName(profile.full_name || '');
+      setEditPhone(profile.phone || '');
+    }
+  }, [profile]);
+
+  useEffect(() => {
     loadAll();
   }, [user?.id]);
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
+    setAuthMsg(null);
+    if (authMode === 'register') {
+      const res = await signUpWithEmail(email, password, fullNameInput, phoneInput);
+      if (res.error) {
+        setAuthMsg(res.error);
+      } else if (res.needsEmailConfirmation) {
+        setAuthMsg('Account created! Please check your email inbox to confirm your address.');
+      } else {
+        setAuthMsg('Account created and signed in!');
+      }
+      return;
+    }
     const { error } = await signInWithEmail(email, password);
     setAuthMsg(error ?? 'Signed in!');
+  }
+
+  async function handleSaveProfile(e: FormEvent) {
+    e.preventDefault();
+    if (!user) return;
+    setProfileSaveMsg(null);
+    try {
+      await storefrontService.updateCustomerProfile(user.id, {
+        fullName: editFullName,
+        phone: editPhone,
+        preferredLocale: locale,
+      });
+      await refreshProfile();
+      setProfileSaveMsg('Profile details saved.');
+    } catch (err) {
+      setProfileSaveMsg(err instanceof Error ? err.message : 'Unable to save profile.');
+    }
   }
 
   async function handleAddAddress(e: FormEvent) {
@@ -142,9 +204,60 @@ export function ProfilePage() {
           {/* Auth Card if live Supabase & not signed in */}
           {!isDemoMode && !user && (
             <div className="max-w-md rounded-2xl border border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] p-6 space-y-4">
-              <h2 className="font-display text-2xl font-medium">Sign In / Sync Guest Orders</h2>
+              <div className="flex gap-2 rounded-full bg-[var(--bg-cream-primary)] p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setAuthMsg(null);
+                  }}
+                  className={`flex-1 rounded-full py-1.5 transition-colors ${
+                    authMode === 'login'
+                      ? 'bg-[var(--accent-cocoa-cta)] text-white'
+                      : 'text-[var(--text-espresso-secondary)]'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('register');
+                    setAuthMsg(null);
+                  }}
+                  className={`flex-1 rounded-full py-1.5 transition-colors ${
+                    authMode === 'register'
+                      ? 'bg-[var(--accent-cocoa-cta)] text-white'
+                      : 'text-[var(--text-espresso-secondary)]'
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
+              <h2 className="font-display text-2xl font-medium">
+                {authMode === 'register' ? 'Join CAKETATTVA Rewards' : 'Sign In / Sync Guest Orders'}
+              </h2>
               {authMsg && <p className="text-xs text-[var(--accent-berry-rose)]">{authMsg}</p>}
               <form onSubmit={handleLogin} className="space-y-3">
+                {authMode === 'register' && (
+                  <>
+                    <input
+                      type="text"
+                      required
+                      value={fullNameInput}
+                      onChange={(e) => setFullNameInput(e.target.value)}
+                      placeholder="Full Name"
+                      className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2 text-sm"
+                    />
+                    <input
+                      type="tel"
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                      placeholder="Mobile Phone (10 digits, optional)"
+                      className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2 text-sm"
+                    />
+                  </>
+                )}
                 <input
                   type="email"
                   required
@@ -156,13 +269,14 @@ export function ProfilePage() {
                 <input
                   type="password"
                   required
+                  minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
+                  placeholder="Password (min 6 chars)"
                   className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2 text-sm"
                 />
                 <EditorialButton type="submit" variant="solid-dark" className="w-full">
-                  Sign In
+                  {authMode === 'register' ? 'Register Account' : 'Sign In'}
                 </EditorialButton>
               </form>
               <button
@@ -173,6 +287,52 @@ export function ProfilePage() {
                 Continue with Google
               </button>
             </div>
+          )}
+
+          {/* Account Profile Details when signed in */}
+          {user && (
+            <form
+              onSubmit={handleSaveProfile}
+              className="rounded-2xl border border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] p-6 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+            >
+              <div className="md:col-span-4 flex items-center justify-between gap-2">
+                <h2 className="font-display text-xl font-medium flex items-center gap-2">
+                  <UserCheck className="h-4 w-4 text-[var(--accent-gold-warm)]" /> Profile &amp; Language Preferences
+                </h2>
+                {profileSaveMsg && <span className="text-xs font-medium text-emerald-800">{profileSaveMsg}</span>}
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold uppercase mb-1">Full Name</label>
+                <input
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold uppercase mb-1">Phone</label>
+                <input
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold uppercase mb-1">Language</label>
+                <select
+                  value={locale}
+                  onChange={(e) => setLocale(e.target.value as 'en' | 'kn' | 'hi')}
+                  className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2 text-xs"
+                >
+                  <option value="en">English (EN)</option>
+                  <option value="kn">ಕನ್ನಡ (KN)</option>
+                  <option value="hi">हिन्दी (HI)</option>
+                </select>
+              </div>
+              <EditorialButton type="submit" variant="solid-dark">
+                Save Profile
+              </EditorialButton>
+            </form>
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -391,7 +551,19 @@ export function ProfilePage() {
                         <span className="capitalize">{ord.status.replace(/_/g, ' ')}</span>
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {['pending_payment', 'pending_design_review', 'confirmed'].includes(ord.status) && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await storefrontService.cancelOrder(ord.id, 'Customer cancelled from Order History');
+                            await loadAll();
+                          }}
+                          className="rounded-full border border-[var(--accent-berry-rose)] px-3 py-1.5 text-[11px] font-semibold text-[var(--accent-berry-rose)]"
+                        >
+                          Cancel
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={async () => {

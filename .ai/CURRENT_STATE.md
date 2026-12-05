@@ -1,25 +1,24 @@
 # CURRENT_STATE.md — CAKETATTVA
 
-> **Last Updated:** 2026-12-04  
-> **Status:** 38-Item Signature Menu Catalog Replaced Locally & Supabase Replacement SQL Authored
+> **Last Updated:** 2026-12-05  
+> **Status:** Complete Phase 2 Customer Website Built & Live Images Verified on Vercel
 
 ## 1. Exact Stopping Point
-- Replaced CAKETATTVA's product catalog across local storefront/admin seeds (`src/data/menuCatalogData.ts`, `src/data/adminV2DemoSeed.ts`, `src/data/adminPreviewSeed.ts`, `src/lib/productMedia.ts`, `LandingPage.tsx`, `EditorialNav.tsx`, `CatalogPage.tsx`) with the exact **38-item bakery menu** across **5 categories** (`Chocolate Cakes`, `Fresh Cream Cakes`, `Cheese Cakes`, `Mousse Cakes`, `Photo Cakes`) and exact prices (`Pastries`, `Small`, `Large`, `Fancy Cake`, `Photo Cake`).
-- Authored standalone Supabase SQL script [supabase/replace_menu_catalog.sql](file:///c:/Users/navya/PROJECTS/CAKETATTVA/supabase/replace_menu_catalog.sql) to delete old products/categories and insert all 5 categories, 38 products, and exact priced variants into live Supabase.
-- Updated `database_setup.sql` Section 10.4 initial categories for fresh setups.
+- Completed full Phase 2 Customer Website enhancements across storefront routes, `LandingPage.tsx`, `CatalogPage.tsx`, `ProductDetailPage.tsx`, `CartDrawer.tsx`, `CartPage.tsx`, `WishlistPage.tsx`, `ProfilePage.tsx`, `AuthContext.tsx`, and `storefrontService.ts`, preserving all 38 signature cakes, 360° magic cake photo spins, COD/Supabase RPCs, and Admin/Staff modules.
+- Verified live Vercel deployment (`https://cakestattva.vercel.app/`) renders real cake photos across Hero, Featured Cake, Mood cards, Category Showcases, and `/our-cakes` with zero 404 image requests.
 
 ## 2. Completed Items
-- Consolidated `database_setup.sql` (with explicit schema/table `GRANT`s and updated 5 menu categories)
+- Consolidated `database_setup.sql` + `supabase/replace_menu_catalog.sql` + `supabase/fix_checkout_cod_rpc.sql`
 - Complete `/admin` Panel (`/admin/login` + 11 Admin modules)
-- `supabase/fix_checkout_cod_rpc.sql`, `supabase/replace_menu_catalog.sql`
-- `src/data/menuCatalogData.ts`, `src/lib/productMedia.ts`, `src/data/adminV2DemoSeed.ts`, `src/data/adminPreviewSeed.ts`, `LandingPage.tsx`, `EditorialNav.tsx`, `CatalogPage.tsx` updated
+- Complete Customer Storefront (`LandingPage`, `CatalogPage`, `ProductDetailPage` w/ 360° spin + gallery zoom + GST breakdown + reviews, `CartDrawer`, `CartPage`, `WishlistPage`, `CheckoutPage`, `ProfilePage` w/ Sign In/Sign Up/Edit/Cancel, `TrackOrderPage`)
+- Pushed repository to `https://github.com/navya7323/E-COMMERCE-.git` (branch `main`)
 
 ## 3. Remaining Items
-- User runs [supabase/replace_menu_catalog.sql](file:///c:/Users/navya/PROJECTS/CAKETATTVA/supabase/replace_menu_catalog.sql) in Supabase SQL Editor to delete old products and load all 38 menu cakes & exact prices in the live database.
-- Verify `npm run typecheck`, `npm test`, and `npm run build` pass.
+- Ensure live Supabase database has executed `supabase/replace_menu_catalog.sql` & `supabase/fix_checkout_cod_rpc.sql` in Supabase SQL Editor if connected via env vars.
+- Phase 3: Live Razorpay Checkout SDK & webhook activation when ready.
 
 ## 4. Unfinished Work / Blockers
 - None.
 
 ## 5. Exact Next Actionable Step
-- Run `supabase/replace_menu_catalog.sql` in Supabase SQL Editor, then refresh `http://localhost:5173/our-cakes` and `/admin/catalog`.
+- Verify final `npm run typecheck`, `npm test`, and `npm run build`, push latest commit to `main` on GitHub so Vercel serves the full Phase 2 storefront update.

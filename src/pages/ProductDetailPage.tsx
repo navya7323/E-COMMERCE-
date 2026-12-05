@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Upload, Star, ShieldAlert, Check, Heart, Clock, MapPin } from 'lucide-react';
+import { Upload, Star, ShieldAlert, Check, Heart, Clock, MapPin, ZoomIn, X, ChevronDown } from 'lucide-react';
 import { StorefrontShell } from '@/components/storefront/StorefrontShell';
 import { TurntableViewer } from '@/components/storefront/TurntableViewer';
 import { AnatomySliceMap } from '@/components/storefront/AnatomySliceMap';
 import { EditorialButton } from '@/components/ui/EditorialButton';
 import { storefrontService } from '@/lib/storefrontService';
+import { calculateGstBreakdown } from '@/lib/commerceEngine';
 import { useAuth } from '@/context/AuthContext';
 import { useCartStore } from '@/store/useCartStore';
 import { useLocationStore } from '@/store/useLocationStore';
 import { useRecentlyViewedStore } from '@/store/useRecentlyViewedStore';
 import { useTranslations } from '@/store/useLocaleStore';
 import { resolveI18n } from '@/i18n';
-import type { DeliveryZone, DietaryType, Product, ProductAddon, ProductVariant } from '@/types/database';
+import type { BusinessSettings, DeliveryZone, DietaryType, Product, ProductAddon, ProductVariant } from '@/types/database';
 import type { ReviewItem } from '@/types/admin';
 
 function getTodayCutoffRemaining(): string {
@@ -32,15 +33,26 @@ function getTodayCutoffRemaining(): string {
 export function ProductDetailPage() {
   const { slug = '' } = useParams();
   const { t, locale } = useTranslations();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const addItem = useCartStore((s) => s.addItem);
-  const { city: storeCity, pincode: storePin, setDeliveryLocation } = useLocationStore();
+  const { city: storeCity, state: storeState, pincode: storePin, setDeliveryLocation } = useLocationStore();
   const recordView = useRecentlyViewedStore((s) => s.recordView);
 
   const [product, setProduct] = useState<Product | null>(null);
   const [addons, setAddons] = useState<ProductAddon[]>([]);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
+  const [bizSettings, setBizSettings] = useState<BusinessSettings | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const [activeGalleryIdx, setActiveGalleryIdx] = useState(0);
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [gstAccordionOpen, setGstAccordionOpen] = useState(false);
+
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewAuthor, setReviewAuthor] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewFeedback, setReviewFeedback] = useState<string | null>(null);
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   const [pdpPin, setPdpPin] = useState(storePin);
   const [pdpPinMsg, setPdpPinMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -63,9 +75,12 @@ export function ProductDetailPage() {
     Promise.all([
       storefrontService.getProductBySlug(slug),
       storefrontService.getAddons(),
-    ]).then(async ([prod, addonList]) => {
+      storefrontService.getBusinessSettings(),
+    ]).then(async ([prod, addonList, biz]) => {
       setProduct(prod);
       setAddons(addonList);
+      setBizSettings(biz);
+      setActiveGalleryIdx(0);
       if (prod) {
         recordView(prod.slug);
         setSelectedVariant(prod.variants?.[0] ?? null);
@@ -169,10 +184,62 @@ export function ProductDetailPage() {
 
   const productName = resolveI18n(product.name_i18n, locale) || product.name_en;
   const baseUnitPrice = selectedVariant?.price ?? product.base_price;
+  const compareUnitMrp = selectedVariant?.compare_at_price ?? product.compare_at_price;
+  const discountPct =
+    compareUnitMrp && compareUnitMrp > baseUnitPrice
+      ? Math.round(((compareUnitMrp - baseUnitPrice) / compareUnitMrp) * 100)
+      : 0;
   const dietExtra = dietaryType === 'eggless' ? product.eggless_surcharge : 0;
   const chosenAddons = addons.filter((a) => selectedAddonIds.includes(a.id));
   const addonsSum = chosenAddons.reduce((s, a) => s + a.price, 0);
   const totalUnitPrice = baseUnitPrice + dietExtra + addonsSum;
+  const gstInfo = bizSettings
+    ? calculateGstBreakdown({
+        settings: bizSettings,
+        taxableBaseAmount: totalUnitPrice,
+        deliveryState: storeState,
+      })
+    : null;
+  const isOutOfStock = product.stock_remaining !== null && product.stock_remaining <= 0;
+
+  const galleryList = Array.from(
+    new Set(
+      [
+        selectedVariant?.image_url,
+        ...(product.gallery_urls ?? []),
+        product.primary_image_url,
+      ].filter((u): u is string => Boolean(u && u.trim().length > 0)),
+    ),
+  );
+  const orderedFrames =
+    galleryList.length > 0
+      ? [
+          galleryList[activeGalleryIdx % galleryList.length]!,
+          ...galleryList.filter((_, i) => i !== activeGalleryIdx % galleryList.length),
+        ]
+      : product.turntable_frames;
+
+  async function handleSubmitReview(e: React.FormEvent) {
+    e.preventDefault();
+    if (!product || !reviewComment.trim()) return;
+    setSubmittingReview(true);
+    setReviewFeedback(null);
+    try {
+      const res = await storefrontService.submitProductReview({
+        productId: product.id,
+        userId: user?.id,
+        authorName: reviewAuthor.trim() || profile?.full_name || 'Verified Connoisseur',
+        rating: reviewRating,
+        comment: reviewComment.trim(),
+      });
+      setReviewFeedback(res.message);
+      setReviewComment('');
+    } catch (err) {
+      setReviewFeedback(err instanceof Error ? err.message : 'Unable to submit review.');
+    } finally {
+      setSubmittingReview(false);
+    }
+  }
 
   function handleAddToCart() {
     if (!product) return;
@@ -208,21 +275,46 @@ export function ProductDetailPage() {
     <StorefrontShell outgoingBgColor="var(--bg-cream-soft)">
       <section className="py-10 md:py-16 bg-[var(--bg-cream-primary)]">
         <div className="editorial-container grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-          {/* Left: 360° Interactive Viewer */}
-          <div className="lg:col-span-6 lg:sticky lg:top-24 rounded-3xl bg-[var(--bg-cream-soft)] border border-[var(--border-light-subtle)] p-6 md:p-10">
+          {/* Left: 360° Interactive Viewer + Gallery Strip + Lightbox */}
+          <div className="lg:col-span-6 lg:sticky lg:top-24 rounded-3xl bg-[var(--bg-cream-soft)] border border-[var(--border-light-subtle)] p-6 md:p-10 space-y-5">
+            <div className="flex justify-end">
+              {orderedFrames[0] && (
+                <button
+                  type="button"
+                  onClick={() => setZoomOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-light-subtle)] bg-white px-3 py-1 text-[11px] font-semibold text-[var(--text-espresso-secondary)] hover:border-[var(--accent-gold-warm)]"
+                >
+                  <ZoomIn className="h-3.5 w-3.5 text-[var(--accent-gold-warm)]" /> Zoom Photo
+                </button>
+              )}
+            </div>
+
             <TurntableViewer
-              frames={
-                selectedVariant?.image_url
-                  ? [
-                      selectedVariant.image_url,
-                      ...product.gallery_urls.filter((u) => u !== selectedVariant.image_url),
-                    ]
-                  : product.turntable_frames
-              }
-              fallbackImage={selectedVariant?.image_url || product.primary_image_url}
+              frames={orderedFrames}
+              fallbackImage={orderedFrames[0] || product.primary_image_url}
               productName={productName}
               slugOrFlavor={product.slug}
             />
+
+            {galleryList.length > 1 && (
+              <div className="flex items-center justify-center gap-2.5 flex-wrap pt-2 border-t border-[var(--border-light-subtle)]">
+                {galleryList.map((imgUrl, idx) => (
+                  <button
+                    key={imgUrl}
+                    type="button"
+                    onClick={() => setActiveGalleryIdx(idx)}
+                    aria-label={`View gallery photo ${idx + 1}`}
+                    className={`h-14 w-14 rounded-xl overflow-hidden border-2 transition-all ${
+                      activeGalleryIdx % galleryList.length === idx
+                        ? 'border-[var(--accent-cocoa-cta)] scale-105 shadow-sm'
+                        : 'border-[var(--border-light-subtle)] opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <img src={imgUrl} alt={`${productName} angle ${idx + 1}`} className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Right: Customizer Panel */}
@@ -443,22 +535,106 @@ export function ProductDetailPage() {
               </span>
             </div>
 
-            {/* Price & Primary CTA */}
+            {/* Price, MRP Discount, Stock Status & GST Breakdown */}
             <div
               ref={ctaButtonRef}
-              className="pt-4 border-t border-[var(--border-light-subtle)] flex flex-wrap items-center justify-between gap-4"
+              className="pt-4 border-t border-[var(--border-light-subtle)] space-y-3"
             >
-              <div>
-                <p className="text-xs text-[var(--text-espresso-muted)] uppercase tracking-[0.1em]">
-                  Total Configured Price
-                </p>
-                <p className="font-display text-3xl font-semibold">
-                  ₹{totalUnitPrice.toLocaleString('en-IN')}
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs text-[var(--text-espresso-muted)] uppercase tracking-[0.1em]">
+                      Total Configured Price
+                    </p>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
+                        isOutOfStock
+                          ? 'bg-[var(--accent-berry-rose)]/15 text-[var(--accent-berry-rose)]'
+                          : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      }`}
+                    >
+                      {isOutOfStock
+                        ? 'Out of Stock'
+                        : product.stock_remaining && product.stock_remaining <= 5
+                          ? `Only ${product.stock_remaining} slots left today`
+                          : 'In Stock · Freshly Baked'}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-2.5">
+                    <p className="font-display text-3xl font-semibold">
+                      ₹{totalUnitPrice.toLocaleString('en-IN')}
+                    </p>
+                    {compareUnitMrp && compareUnitMrp > baseUnitPrice && (
+                      <>
+                        <span className="text-sm line-through text-[var(--text-espresso-muted)]">
+                          ₹{compareUnitMrp.toLocaleString('en-IN')}
+                        </span>
+                        <span className="rounded-full bg-[var(--accent-gold-warm)]/20 px-2 py-0.5 text-[11px] font-bold text-[var(--accent-cocoa-cta)]">
+                          {discountPct}% OFF
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <EditorialButton
+                  variant="solid-dark"
+                  withArrow
+                  disabled={isOutOfStock}
+                  onClick={handleAddToCart}
+                >
+                  {isOutOfStock ? 'Unavailable Today' : t.featured.addToCart}
+                </EditorialButton>
               </div>
-              <EditorialButton variant="solid-dark" withArrow onClick={handleAddToCart}>
-                {t.featured.addToCart}
-              </EditorialButton>
+
+              {gstInfo && (
+                <div className="rounded-2xl border border-[var(--border-light-subtle)] bg-white/80 px-4 py-2.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setGstAccordionOpen((o) => !o)}
+                    className="w-full flex items-center justify-between font-medium text-[var(--text-espresso-secondary)]"
+                  >
+                    <span>
+                      {gstInfo.isGstApplied
+                        ? `Incl. GST Breakdown (${bizSettings?.default_gst_rate_pct ?? 5}% · HSN ${product.hsn_code || '1905'})`
+                        : `Tax Breakdown (GST Exempt / Non-Registered Mode · HSN ${product.hsn_code || '1905'})`}
+                    </span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform ${gstAccordionOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                  {gstAccordionOpen && (
+                    <div className="mt-2 pt-2 border-t border-dashed border-[var(--border-light-subtle)] space-y-1 text-[11px] text-[var(--text-espresso-secondary)]">
+                      <div className="flex justify-between">
+                        <span>Taxable Base Value</span>
+                        <span>₹{gstInfo.taxableValue.toLocaleString('en-IN')}</span>
+                      </div>
+                      {gstInfo.isGstApplied ? (
+                        gstInfo.isInterstate ? (
+                          <div className="flex justify-between">
+                            <span>IGST ({bizSettings?.default_gst_rate_pct ?? 5}%)</span>
+                            <span>₹{gstInfo.igstAmount.toLocaleString('en-IN')}</span>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex justify-between">
+                              <span>CGST ({(bizSettings?.default_gst_rate_pct ?? 5) / 2}%)</span>
+                              <span>₹{gstInfo.cgstAmount.toLocaleString('en-IN')}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>SGST ({(bizSettings?.default_gst_rate_pct ?? 5) / 2}%)</span>
+                              <span>₹{gstInfo.sgstAmount.toLocaleString('en-IN')}</span>
+                            </div>
+                          </>
+                        )
+                      ) : (
+                        <p className="text-[var(--text-espresso-muted)]">
+                          Business GST is disabled in Admin Business Settings (₹0.00 tax).
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Inline Delivery Pin-Code Checker (pre-synced with Header location) */}
@@ -516,11 +692,17 @@ export function ProductDetailPage() {
         </section>
       )}
 
-      {/* Verified Customer Reviews */}
-      {reviews.length > 0 && (
-        <section className="py-14 bg-[var(--bg-cream-soft)] border-t border-[var(--border-light-subtle)]">
-          <div className="editorial-container space-y-6">
+      {/* Verified Customer Reviews & Submission */}
+      <section className="py-14 bg-[var(--bg-cream-soft)] border-t border-[var(--border-light-subtle)]">
+        <div className="editorial-container space-y-8">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <h2 className="font-display text-3xl font-medium uppercase">Verified Tasting Notes</h2>
+            <p className="text-xs text-[var(--text-espresso-muted)]">
+              Reviews are curated by our Pastry Studio before publishing.
+            </p>
+          </div>
+
+          {reviews.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {reviews.map((r) => (
                 <div
@@ -542,8 +724,83 @@ export function ProductDetailPage() {
                 </div>
               ))}
             </div>
+          )}
+
+          <form
+            onSubmit={handleSubmitReview}
+            className="rounded-2xl border border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] p-6 space-y-4 max-w-2xl"
+          >
+            <h3 className="font-display text-xl font-medium">Share Your Tasting Review</h3>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3, 4, 5].map((starVal) => (
+                  <button
+                    key={starVal}
+                    type="button"
+                    onClick={() => setReviewRating(starVal)}
+                    aria-label={`Rate ${starVal} stars`}
+                    className="p-0.5"
+                  >
+                    <Star
+                      className={`h-5 w-5 ${
+                        starVal <= reviewRating
+                          ? 'fill-[var(--accent-gold-warm)] text-[var(--accent-gold-warm)]'
+                          : 'text-[var(--text-espresso-muted)]'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+              <input
+                value={reviewAuthor}
+                onChange={(e) => setReviewAuthor(e.target.value)}
+                placeholder={profile?.full_name || 'Your Name'}
+                className="flex-1 min-w-[180px] rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2 text-xs"
+              />
+            </div>
+            <textarea
+              required
+              rows={3}
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+              placeholder={`How was ${productName}? Describe texture, sweetness, and celebration moment...`}
+              className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2.5 text-xs"
+            />
+            {reviewFeedback && (
+              <p className="text-xs font-medium text-emerald-800">{reviewFeedback}</p>
+            )}
+            <EditorialButton type="submit" variant="solid-dark" disabled={submittingReview}>
+              {submittingReview ? 'Submitting…' : 'Submit Review for Approval'}
+            </EditorialButton>
+          </form>
+        </div>
+      </section>
+
+      {/* Photo Lightbox Modal */}
+      {zoomOpen && orderedFrames[0] && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setZoomOpen(false)}
+        >
+          <div
+            className="relative max-w-2xl w-full rounded-3xl bg-[var(--bg-cream-soft)] p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setZoomOpen(false)}
+              aria-label="Close zoom photo"
+              className="absolute top-4 right-4 h-9 w-9 rounded-full bg-white border border-[var(--border-light-subtle)] flex items-center justify-center"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <img
+              src={orderedFrames[0]}
+              alt={productName}
+              className="w-full max-h-[75vh] object-contain rounded-2xl"
+            />
           </div>
-        </section>
+        </div>
       )}
 
       {/* Mobile Sticky Bottom Action Bar (DESIGN.md Sec 12) */}

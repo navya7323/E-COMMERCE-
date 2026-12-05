@@ -11,6 +11,8 @@ const CreateYourCakePage = lazy(() =>
   import('@/pages/CreateYourCakePage').then((m) => ({ default: m.CreateYourCakePage })),
 );
 const CheckoutPage = lazy(() => import('@/pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
+const CartPage = lazy(() => import('@/pages/CartPage').then((m) => ({ default: m.CartPage })));
+const WishlistPage = lazy(() => import('@/pages/WishlistPage').then((m) => ({ default: m.WishlistPage })));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 const TrackOrderPage = lazy(() => import('@/pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
 const AboutPage = lazy(() => import('@/pages/EditorialInfoPages').then((m) => ({ default: m.AboutPage })));
@@ -98,10 +100,21 @@ export function App() {
             {/* Customer Editorial Storefront */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/our-cakes" element={<CatalogPage />} />
+            <Route path="/cakes" element={<CatalogPage />} />
+            <Route path="/category/:slug" element={<CatalogPage />} />
+            <Route path="/brand/:slug" element={<CatalogPage />} />
+            <Route path="/mood/:mood" element={<CatalogPage />} />
             <Route path="/cakes/:slug" element={<ProductDetailPage />} />
+            <Route path="/product/:slug" element={<ProductDetailPage />} />
             <Route path="/create-your-cake" element={<CreateYourCakePage />} />
+            <Route path="/cart" element={<CartPage />} />
+            <Route path="/wishlist" element={<WishlistPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/login" element={<ProfilePage />} />
+            <Route path="/register" element={<ProfilePage />} />
+            <Route path="/account" element={<ProfilePage />} />
+            <Route path="/account/orders" element={<ProfilePage />} />
             <Route path="/track-order" element={<TrackOrderPage />} />
             <Route path="/orders/:orderNumber" element={<TrackOrderPage />} />
             <Route path="/about" element={<AboutPage />} />

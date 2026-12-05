@@ -27,6 +27,12 @@
 - `src/pages/admin/AdminLogsPage.tsx` — `/admin/logs` (`activity_logs`)
 - `src/pages/admin/AdminBusinessSettingsPage.tsx` — `/admin/settings` (`business_settings`)
 
+## Customer Storefront (`src/pages/`, `src/components/storefront/`, `src/data/`, `src/lib/`)
+- `src/data/menuCatalogData.ts` & `src/lib/productMedia.ts` — 38-item bakery catalog & `/images/products/` media resolver
+- `src/lib/storefrontService.ts`, `src/lib/commerceEngine.ts`, `src/lib/orderLifecycle.ts`, `src/lib/invoiceGenerator.ts` — Supabase + demo fallback services, COD/GST calculations, order lifecycle progression, and PDF invoices
+- `src/components/storefront/EditorialNav.tsx`, `StorefrontShell.tsx`, `CartDrawer.tsx`, `ProductCard.tsx`, `QuickCakeModal.tsx`, `TurntableViewer.tsx`, `Magic360Stage.tsx`, `FlavorPillRail.tsx`, `MoodArchCard.tsx`, `AnatomySliceMap.tsx`, `PatisserieArt.tsx`
+- `src/pages/LandingPage.tsx`, `CatalogPage.tsx`, `ProductDetailPage.tsx`, `CreateYourCakePage.tsx`, `CartPage.tsx`, `WishlistPage.tsx`, `CheckoutPage.tsx`, `ProfilePage.tsx`, `TrackOrderPage.tsx`, `EditorialInfoPages.tsx`
+
 ## Tests & Verification
 - `src/__tests__/commerceEngine.test.ts`, `src/__tests__/rlsAndAccessibility.test.ts`
 - `supabase/tests/rls_verification.sql`

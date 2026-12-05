@@ -40,7 +40,7 @@ import { useLocationStore } from '@/store/useLocationStore';
 import { useTranslations } from '@/store/useLocaleStore';
 import { resolveI18n } from '@/i18n';
 import type { Category, Coupon, DeliveryZone, Mood, Product } from '@/types/database';
-import type { ReviewItem } from '@/types/admin';
+import type { HomepageBanner, ReviewItem } from '@/types/admin';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -95,6 +95,7 @@ export function LandingPage() {
   const [moods, setMoods] = useState<Mood[]>([]);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [banners, setBanners] = useState<HomepageBanner[]>([]);
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [quickCakeProduct, setQuickCakeProduct] = useState<Product | null>(null);
@@ -112,14 +113,16 @@ export function LandingPage() {
       storefrontService.getMoods(),
       storefrontService.getApprovedReviews(),
       storefrontService.listPublicCoupons(),
+      storefrontService.getBanners(),
       storefrontService.listActiveDeliveryZones(),
       storefrontService.getCustomerProfileData(user?.id),
-    ]).then(([prods, cats, moodList, revList, couponList, zoneRes, prof]) => {
+    ]).then(([prods, cats, moodList, revList, couponList, bannerList, zoneRes, prof]) => {
       setProducts(prods);
       setCategories(cats.filter((c) => !c.parent_id));
       setMoods(moodList);
       setReviews(revList);
       setCoupons(couponList);
+      setBanners(bannerList);
       setZones(zoneRes.zones);
       setWishlistIds(prof.wishlistIds);
     });
@@ -203,6 +206,7 @@ export function LandingPage() {
     };
   });
 
+  const heroBanner = banners.find((b) => b.placement === 'hero');
   const activeHeroFlavor = heroFlavors.find((f) => f.id === activeFlavorId) ?? heroFlavors[0]!;
   const heroMatchedProduct = products.find((p) => p.slug === activeHeroFlavor.slug);
   const featuredProduct = products.find((p) => p.is_featured) ?? products[0];
@@ -248,14 +252,16 @@ export function LandingPage() {
                 Freshly Baked in {city} ({pincode}) · Same-Day &amp; Midnight Delivery
               </span>
             </div>
-            <p className="eyebrow-label text-[var(--text-espresso-muted)]">{t.hero.eyebrow}</p>
+            <p className="eyebrow-label text-[var(--text-espresso-muted)]">
+              {(locale === 'en' && heroBanner?.eyebrow_i18n.en) || t.hero.eyebrow}
+            </p>
             <h1 className="display-h1 text-[var(--text-espresso-primary)]">
               {t.hero.headlineLine1}
               <br />
               {t.hero.headlineLine2}
             </h1>
             <p className="max-w-md mx-auto lg:mx-0 text-[14px] leading-[1.6] text-[var(--text-espresso-secondary)]">
-              {t.hero.subcopy}
+              {(locale === 'en' && heroBanner?.subtitle_i18n.en) || t.hero.subcopy}
             </p>
 
             <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-5">
@@ -592,125 +598,6 @@ export function LandingPage() {
               );
             })}
           </div>
-        </div>
-      </section>
-
-      {/* ====================================================================
-          LIVE OFFERS & CURATED CATEGORY SHELVES (Quick Bakery Ordering Flow)
-          ==================================================================== */}
-      <section className="bg-[var(--bg-cream-primary)] py-14 md:py-20 border-t border-[var(--border-light-subtle)]/50">
-        <div className="editorial-container space-y-14">
-          {/* Active Offers Strip */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <p className="eyebrow-label text-[var(--text-espresso-muted)]">
-                Studio Offers · Cake Delivery in {city}
-              </p>
-              <Link
-                to="/our-cakes?express=true"
-                className="text-xs font-semibold text-[var(--accent-gold-warm)] hover:underline inline-flex items-center gap-1"
-              >
-                <Clock className="h-3.5 w-3.5" /> Browse Express Same-Day Cakes →
-              </Link>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {(coupons.length > 0
-                ? coupons
-                : [
-                    {
-                      id: 'promo-1',
-                      code: 'FIRSTSLICE',
-                      description: '10% off first celebration order',
-                      discount_type: 'percent' as const,
-                      discount_value: 10,
-                      max_discount: 250,
-                      min_order_amount: 799,
-                      first_order_only: false,
-                      usage_limit: null,
-                      used_count: 0,
-                      valid_from: '',
-                      valid_until: null,
-                      is_active: true,
-                    },
-                  ]
-              ).map((c) => (
-                <div
-                  key={c.id}
-                  className="rounded-2xl border border-[var(--accent-gold-warm)]/35 bg-[var(--bg-surface-card-light)] p-4 flex flex-col justify-between gap-3 shadow-card-subtle"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-display text-2xl font-semibold text-[var(--text-espresso-primary)]">
-                        {c.discount_type === 'percent' ? `${c.discount_value}% OFF` : `₹${c.discount_value} OFF`}
-                      </p>
-                      <p className="text-xs text-[var(--text-espresso-secondary)] mt-0.5">
-                        {c.description || `On orders above ₹${c.min_order_amount.toLocaleString('en-IN')}`}
-                      </p>
-                    </div>
-                    <Tag className="h-4 w-4 text-[var(--accent-gold-warm)] shrink-0" />
-                  </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-dashed border-[var(--border-light-subtle)]">
-                    <button
-                      type="button"
-                      onClick={() => handleCopyPromo(c.code)}
-                      className="rounded-lg border border-dashed border-[var(--accent-cocoa-cta)]/50 bg-[var(--bg-cream-primary)] px-2.5 py-1 text-[11px] font-bold tracking-[0.1em]"
-                    >
-                      {copiedPromo === c.code ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-700">
-                          <Check className="h-3 w-3" /> COPIED
-                        </span>
-                      ) : (
-                        c.code
-                      )}
-                    </button>
-                    <Link
-                      to="/our-cakes"
-                      className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent-cocoa-cta)] hover:underline"
-                    >
-                      Shop Now →
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Curated Category Showcases (4 Cards per Row with View All) */}
-          {categories.map((cat) => {
-            const catProducts = products.filter((p) => p.category_id === cat.id).slice(0, 4);
-            if (catProducts.length === 0) return null;
-            const catLabel = resolveI18n(cat.name_i18n, locale) || cat.name_en;
-            return (
-              <div key={cat.id} className="space-y-5">
-                <div className="flex items-end justify-between gap-4 border-b border-[var(--border-light-subtle)] pb-3">
-                  <div>
-                    <p className="eyebrow-label text-[var(--text-espresso-muted)]">
-                      {catLabel} in {city}
-                    </p>
-                    <h2 className="display-h2 mt-0.5">{catLabel}</h2>
-                  </div>
-                  <Link
-                    to={`/our-cakes?category=${cat.slug}`}
-                    className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--accent-cocoa-cta)] hover:text-[var(--accent-gold-warm)] inline-flex items-center gap-1"
-                  >
-                    View All <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                  {catProducts.map((prod) => (
-                    <ProductCard
-                      key={prod.id}
-                      product={prod}
-                      isWished={wishlistIds.includes(prod.id)}
-                      onToggleWishlist={handleToggleWishlist}
-                      onQuickAdd={handleQuickAddProduct}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
         </div>
       </section>
 

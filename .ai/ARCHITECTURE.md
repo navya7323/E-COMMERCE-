@@ -18,3 +18,13 @@ CAKETATTVA uses a React + Vite frontend (`Tailwind CSS` mapped to `DESIGN.md` CS
   - `/admin/staff` (`AdminStaffPage.tsx`): Staff directory, `profiles.role` assignment, and `is_active` toggle.
   - `/admin/logs` (`AdminLogsPage.tsx`): Searchable `activity_logs` audit viewer.
   - `/admin/settings` (`AdminBusinessSettingsPage.tsx`): Singleton `business_settings` configuration.
+
+## Customer Website Architecture (`/` & Storefront Routes)
+- **Navigation & Shell (`StorefrontShell.tsx`, `EditorialNav.tsx`, `CartDrawer.tsx`):** Glassmorphic header with live pin-code selector (`useLocationStore`), mega-menu, live predictive search, wishlist & cart badge, coupons bar, slide-out bag drawer, and footer.
+- **Pages:**
+  - `/` (`LandingPage.tsx`): Hero showcase (dynamic `banners_and_sections` + flavor rail + 360° magic), studio offers + 5 curated category showcases, 4-card Mood strip, Featured 360° Spotlight, Assembly progression, Cake DNA, Testimonials, and Local Udupi/Karnataka SEO FAQs.
+  - `/our-cakes`, `/cakes`, `/category/:slug`, `/mood/:mood`, `/brand/:slug` (`CatalogPage.tsx`): Search, multi-facet filtering, sorting, recently viewed, and `QuickCakeModal`.
+  - `/cakes/:slug`, `/product/:slug` (`ProductDetailPage.tsx`): 360° Turntable + gallery thumbnails + zoom lightbox, variant selector, custom photo upload, MRP/% OFF + stock badge + live GST breakdown accordion, Cake DNA, and review submission (`is_approved = false`).
+  - `/create-your-cake` (`CreateYourCakePage.tsx`): Bespoke custom cake studio builder.
+  - `/cart` (`CartPage.tsx`), `/wishlist` (`WishlistPage.tsx`), `/checkout` (`CheckoutPage.tsx`): Cart management, coupons, pin-code & slot scheduling, GST/COD checks, and atomic `place_storefront_order` RPC.
+  - `/profile`, `/login`, `/register`, `/account`, `/account/orders` (`ProfilePage.tsx`) & `/track-order`, `/orders/:orderNumber` (`TrackOrderPage.tsx`): Email/Google auth & sign-up, profile/language edit, address CRUD, celebration reminders, self-serve cancel, PDF invoices, and 6-stage auto-progressing tracking.

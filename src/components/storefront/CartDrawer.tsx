@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X, Plus, Minus, Trash2, Sparkles, ShoppingBag } from 'lucide-react';
+import { X, Plus, Minus, Trash2, Sparkles, ShoppingBag, Tag } from 'lucide-react';
 import { getCartTotals, useCartStore } from '@/store/useCartStore';
 import { storefrontService } from '@/lib/storefrontService';
 import { resolveI18n } from '@/i18n';
 import { useTranslations } from '@/store/useLocaleStore';
 import { EditorialButton } from '@/components/ui/EditorialButton';
-import type { ProductAddon } from '@/types/database';
+import type { Coupon, ProductAddon } from '@/types/database';
 
 export function CartDrawer() {
   const { locale } = useTranslations();
@@ -20,15 +20,20 @@ export function CartDrawer() {
 
   const [freeThreshold, setFreeThreshold] = useState(1499);
   const [upsells, setUpsells] = useState<ProductAddon[]>([]);
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
-    Promise.all([storefrontService.getBusinessSettings(), storefrontService.getAddons()]).then(
-      ([biz, addons]) => {
-        setFreeThreshold(biz.free_delivery_threshold);
-        setUpsells(addons.slice(0, 3));
-      },
-    );
+    Promise.all([
+      storefrontService.getBusinessSettings(),
+      storefrontService.getAddons(),
+      storefrontService.listPublicCoupons(),
+    ]).then(([biz, addons, couponList]) => {
+      setFreeThreshold(biz.free_delivery_threshold);
+      setUpsells(addons.slice(0, 3));
+      setCoupons(couponList.slice(0, 3));
+    });
   }, [isOpen]);
 
   const { itemCount, subtotal } = getCartTotals(items);
@@ -241,7 +246,26 @@ export function CartDrawer() {
 
             {/* Footer CTA */}
             {items.length > 0 && (
-              <div className="p-6 border-t border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] space-y-4">
+              <div className="p-6 border-t border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] space-y-3.5">
+                {coupons.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Tag className="h-3 w-3 text-[var(--accent-gold-warm)] shrink-0" />
+                    {coupons.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(c.code);
+                          setCopiedCode(c.code);
+                          setTimeout(() => setCopiedCode(null), 1400);
+                        }}
+                        className="rounded-md border border-dashed border-[var(--accent-gold-warm)] bg-[var(--bg-cream-primary)] px-2 py-0.5 text-[10px] font-bold"
+                      >
+                        {copiedCode === c.code ? `${c.code} Copied!` : c.code}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <span className="text-xs uppercase tracking-[0.12em] text-[var(--text-espresso-muted)]">
                     Subtotal
@@ -250,11 +274,20 @@ export function CartDrawer() {
                     ₹{subtotal.toLocaleString('en-IN')}
                   </span>
                 </div>
-                <Link to="/checkout" onClick={closeDrawer} className="block">
-                  <EditorialButton variant="solid-dark" withArrow className="w-full">
-                    Proceed to Checkout
-                  </EditorialButton>
-                </Link>
+                <div className="grid grid-cols-1 gap-2">
+                  <Link to="/checkout" onClick={closeDrawer} className="block">
+                    <EditorialButton variant="solid-dark" withArrow className="w-full">
+                      Proceed to Checkout
+                    </EditorialButton>
+                  </Link>
+                  <Link
+                    to="/cart"
+                    onClick={closeDrawer}
+                    className="block text-center text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--text-espresso-secondary)] hover:underline pt-0.5"
+                  >
+                    View Full Cart &amp; Offers →
+                  </Link>
+                </div>
               </div>
             )}
           </motion.aside>
