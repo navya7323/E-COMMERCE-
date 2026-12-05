@@ -78,7 +78,7 @@ const DEFAULT_MOODS: Mood[] = [
     slug: 'i-need-chocolate',
     title_i18n: { en: 'I NEED CHOCOLATE', kn: 'ನನಗೆ ಚಾಕೊಲೇಟ್ ಬೇಕು', hi: 'मुझे चॉकलेट चाहिए' },
     subtitle_i18n: { en: 'Deep Belgian ganache & dark cocoa indulgence' },
-    image_url: null,
+    image_url: '/images/products/belgian-chocolate-truffle.jpg',
     variant: 'dark',
     accent_color: '#321D15',
     filter_tags: ['chocolate', 'truffle'],
@@ -90,7 +90,7 @@ const DEFAULT_MOODS: Mood[] = [
     slug: 'im-in-love',
     title_i18n: { en: "I'M IN LOVE", kn: 'ನಾನು ಪ್ರೀತಿಯಲ್ಲಿದ್ದೇನೆ', hi: 'प्यार का जश्न' },
     subtitle_i18n: { en: 'Velvety berries, rose notes & romantic tiers' },
-    image_url: null,
+    image_url: '/images/products/crimson-red-velvet-royale.jpg',
     variant: 'light',
     accent_color: '#B85D66',
     filter_tags: ['strawberry', 'red-velvet'],
@@ -102,7 +102,7 @@ const DEFAULT_MOODS: Mood[] = [
     slug: 'im-celebrating',
     title_i18n: { en: "I'M CELEBRATING", kn: 'ನಾನು ಸಂಭ್ರಮಿಸುತ್ತಿದ್ದೇನೆ', hi: 'मैं जश्न मना रहा हूँ' },
     subtitle_i18n: { en: 'Milestone cakes made for candles & applause' },
-    image_url: null,
+    image_url: '/images/products/atelier-two-tier-celebration.jpg',
     variant: 'light',
     accent_color: '#C89B6E',
     filter_tags: ['birthday', 'celebration'],
@@ -114,7 +114,7 @@ const DEFAULT_MOODS: Mood[] = [
     slug: 'i-want-something-beautiful',
     title_i18n: { en: 'I WANT SOMETHING BEAUTIFUL', kn: 'ನನಗೆ ಸುಂದರವಾದದ್ದು ಬೇಕು', hi: 'कुछ बेहद खूबसूरत' },
     subtitle_i18n: { en: 'Botanical buttercream & couture finishes' },
-    image_url: null,
+    image_url: '/images/products/rose-pistachio-anniversary-gateau.jpg',
     variant: 'light',
     accent_color: '#C89B6E',
     filter_tags: ['vanilla', 'floral'],
@@ -423,10 +423,24 @@ export const storefrontService = {
     if (!isSupabaseConfigured) {
       return readDemoAdmin()
         .products.filter((p) => p.is_active)
-        .map((p) => ({
-          ...p,
-          dna_layers: p.dna_layers.length > 0 ? p.dna_layers : DEFAULT_DNA_LAYERS,
-        }));
+        .map((p) => {
+          const primaryImg = resolveProductPrimaryImage(p.slug, p.primary_image_url);
+          const galleryUrls = resolveProductGallery(p.slug, p.gallery_urls);
+          return {
+            ...p,
+            primary_image_url: primaryImg,
+            gallery_urls: galleryUrls,
+            turntable_frames:
+              p.turntable_frames && p.turntable_frames.length > 0
+                ? p.turntable_frames
+                : galleryUrls,
+            variants: p.variants?.map((v) => ({
+              ...v,
+              image_url: resolveVariantImage(p.slug, v.sku_suffix, v.image_url, primaryImg),
+            })),
+            dna_layers: p.dna_layers.length > 0 ? p.dna_layers : DEFAULT_DNA_LAYERS,
+          };
+        });
     }
     const { data, error } = await supabase
       .from('products')

@@ -1,3 +1,8 @@
+import {
+  resolveProductGallery,
+  resolveProductPrimaryImage,
+  resolveVariantImage,
+} from '@/lib/productMedia';
 import type { Category, Product, ProductVariant } from '@/types/database';
 import type { AdminCategory, AdminProductFull } from '@/types/adminV2';
 
@@ -571,6 +576,18 @@ export function getSeedAdminProducts(): AdminProductFull[] {
     const isPhoto = p.categorySlug === 'photo-cakes';
     const specs = buildMenuVariantSpecs(p);
     const basePrice = specs[0]?.price ?? 500;
+    const primaryImg = resolveProductPrimaryImage(p.slug);
+    const galleryImgs = resolveProductGallery(p.slug);
+    const adminImages = (galleryImgs.length > 0 ? galleryImgs : primaryImg ? [primaryImg] : []).map(
+      (url, idx) => ({
+        id: `img-${p.slug}-${idx + 1}`,
+        product_id: p.id,
+        image_url: url,
+        alt_text: p.name,
+        display_order: idx + 1,
+        is_primary: idx === 0,
+      }),
+    );
 
     return {
       id: p.id,
@@ -602,7 +619,7 @@ export function getSeedAdminProducts(): AdminProductFull[] {
           ]
         : [],
       is_active: true,
-      images: [],
+      images: adminImages,
       variants: specs.map((v, idx) => ({
         id: `pv-${p.slug}-${idx + 1}`,
         product_id: p.id,
@@ -644,6 +661,8 @@ export function getSeedPreviewProducts(nowIso: string): Product[] {
     const isPhoto = p.categorySlug === 'photo-cakes';
     const specs = buildMenuVariantSpecs(p);
     const basePrice = specs[0]?.price ?? 500;
+    const primaryImg = resolveProductPrimaryImage(p.slug);
+    const galleryImgs = resolveProductGallery(p.slug);
     const variants: ProductVariant[] = specs.map((v, idx) => ({
       id: `var-${p.slug}-${idx + 1}`,
       product_id: p.id,
@@ -653,6 +672,7 @@ export function getSeedPreviewProducts(nowIso: string): Product[] {
       price: v.price,
       compare_at_price: null,
       sku_suffix: v.skuCode,
+      image_url: resolveVariantImage(p.slug, v.skuCode, null, primaryImg),
       sort_order: idx + 1,
       is_active: true,
     }));
@@ -693,9 +713,9 @@ export function getSeedPreviewProducts(nowIso: string): Product[] {
       flavor_tags: [p.categorySlug],
       occasion_tags: isPhoto ? ['birthday', 'anniversary'] : ['birthday'],
       dna_layers: [],
-      turntable_frames: [],
-      primary_image_url: null,
-      gallery_urls: [],
+      turntable_frames: galleryImgs,
+      primary_image_url: primaryImg,
+      gallery_urls: galleryImgs,
       rating_avg: 4.9,
       review_count: 18,
       is_active: true,
