@@ -21,6 +21,7 @@ import type {
   AdminSupplier,
 } from '@/types/adminV2';
 import type { ReviewItem } from '@/types/admin';
+import type { StaffPermissionKey, StaffTaskItem } from '@/lib/staffPermissions';
 
 export interface AdminV2DemoState {
   brands: AdminBrand[];
@@ -40,6 +41,8 @@ export interface AdminV2DemoState {
   notifications: AdminNotificationItem[];
   activityLogs: AdminActivityLogItem[];
   users: AdminStaffUserRow[];
+  staffTasks: StaffTaskItem[];
+  staffPermissionOverrides: Record<string, Partial<Record<StaffPermissionKey, boolean>>>;
 }
 
 export const INITIAL_ADMIN_V2_DEMO: AdminV2DemoState = {
@@ -607,8 +610,57 @@ export const INITIAL_ADMIN_V2_DEMO: AdminV2DemoState = {
     { id: 'u-admin', full_name: 'Studio Owner', email: 'owner@caketattva.in', phone: '+91 98450 00001', role: 'super_admin', is_active: true, loyalty_points: 0, created_at: '2026-11-01T10:00:00Z' },
     { id: 'u-pm', full_name: 'Meera Rao', email: 'catalog@caketattva.in', phone: '+91 98450 00002', role: 'product_manager', is_active: true, loyalty_points: 0, created_at: '2026-11-05T10:00:00Z' },
     { id: 'u-om', full_name: 'Chef Aarav', email: 'kitchen@caketattva.in', phone: '+91 98450 00003', role: 'order_manager', is_active: true, loyalty_points: 0, created_at: '2026-11-05T10:00:00Z' },
+    { id: 'u-del', full_name: 'Rohan Shetty', email: 'delivery@caketattva.in', phone: '+91 98450 00005', role: 'delivery_staff', is_active: true, loyalty_points: 0, created_at: '2026-11-08T10:00:00Z' },
     { id: 'u-acc', full_name: 'Priya Hegde', email: 'accounts@caketattva.in', phone: '+91 98450 00004', role: 'accountant', is_active: true, loyalty_points: 0, created_at: '2026-11-10T10:00:00Z' },
     { id: 'u-cust-1', full_name: 'Ananya Sharma', email: 'ananya.s@example.com', phone: '+91 98450 11223', role: 'customer', is_active: true, loyalty_points: 230, created_at: '2026-11-15T10:00:00Z' },
     { id: 'u-cust-2', full_name: 'Riya Menon', email: 'riya.m@example.com', phone: '+91 99001 44556', role: 'customer', is_active: true, loyalty_points: 185, created_at: '2026-11-20T10:00:00Z' },
   ],
+  staffTasks: [
+    {
+      id: 'tsk-1',
+      title: 'Review Photo Cake artwork for CT-2026-01001',
+      description: 'Verify print resolution and gold trim color border before kitchen baking slot.',
+      assigned_to: 'u-om',
+      assigned_to_name: 'Chef Aarav',
+      assigned_by: 'u-admin',
+      order_id: 'ord-v2-1',
+      priority: 'urgent',
+      status: 'pending',
+      due_at: '2026-12-05T14:00:00Z',
+      completed_at: null,
+      created_at: '2026-12-05T08:30:00Z',
+      updated_at: '2026-12-05T08:30:00Z',
+    },
+    {
+      id: 'tsk-2',
+      title: 'Restock Belgian Couverture & Truffle 1kg batch',
+      description: ' replenish Large 1kg chocolate truffle inventory ahead of evening weekend slots.',
+      assigned_to: 'u-pm',
+      assigned_to_name: 'Meera Rao',
+      assigned_by: 'u-admin',
+      order_id: null,
+      priority: 'high',
+      status: 'in_progress',
+      due_at: '2026-12-05T16:30:00Z',
+      completed_at: null,
+      created_at: '2026-12-05T09:00:00Z',
+      updated_at: '2026-12-05T09:15:00Z',
+    },
+    {
+      id: 'tsk-3',
+      title: 'Evening chilled van dispatch run (Udupi / Manipal)',
+      description: 'Collect COD ₹1,848 on arrival and verify gift card seal.',
+      assigned_to: 'u-del',
+      assigned_to_name: 'Rohan Shetty',
+      assigned_by: 'u-om',
+      order_id: 'ord-v2-7',
+      priority: 'high',
+      status: 'pending',
+      due_at: '2026-12-05T19:00:00Z',
+      completed_at: null,
+      created_at: '2026-12-05T09:40:00Z',
+      updated_at: '2026-12-05T09:40:00Z',
+    },
+  ],
+  staffPermissionOverrides: {},
 };

@@ -1,6 +1,10 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import {
+  resolveEffectivePermissions,
+  type StaffPermissionKey,
+} from '@/lib/staffPermissions';
 import type { Profile, StaffRole } from '@/types/database';
 
 export type UserRole = StaffRole | 'customer';
@@ -11,6 +15,8 @@ interface AuthContextValue {
   profile: Profile | null;
   userRole: UserRole | null;
   staffRole: StaffRole | null;
+  activePermissions: StaffPermissionKey[];
+  hasPermission: (key: StaffPermissionKey) => boolean;
   profileError: string | null;
   isLoading: boolean;
   isDemoMode: boolean;
@@ -23,6 +29,7 @@ interface AuthContextValue {
     phone?: string,
   ) => Promise<{ error: string | null; needsEmailConfirmation?: boolean }>;
   signInWithGoogle: () => Promise<{ error: string | null }>;
+  updatePassword: (newPassword: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   enterDemoRole: (role: UserRole) => void;
@@ -48,6 +55,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [userRole, setUserRole] = useState<UserRole | null>(null);
+  const [permissionOverrides, setPermissionOverrides] = useState<
+    Partial<Record<StaffPermissionKey, boolean>>
+  >({});
   const [profileError, setProfileError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(isSupabaseConfigured);
   const [demoRole, setDemoRole] = useState<UserRole | null>(() => {
@@ -96,9 +106,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (prof.is_active === false) {
       setUserRole(null);
+      setPermissionOverrides({});
       setProfileError('This account is marked inactive (is_active = false).');
     } else {
-      setUserRole((prof.role as UserRole | undefined) ?? 'customer');
+      const resolvedRole = (prof.role as UserRole | undefined) ?? 'customer';
+      setUserRole(resolvedRole);
+      if (isStaffRole(resolvedRole)) {
+        const { data: permRows } = await supabase
+          .from('staff_permissions')
+          .select('permission_key, is_allowed, can_read, can_write')
+          .eq('user_id', uid);
+        const ov: Partial<Record<StaffPermissionKey, boolean>> = {};
+        for (const row of (permRows ?? []) as Array<Record<string, unknown>>) {
+          const k = String(row.permission_key) as StaffPermissionKey;
+          const allowed =
+            row.is_allowed !== undefined ? Boolean(row.is_allowed) : Boolean(row.can_read || row.can_write);
+          ov[k] = allowed;
+        }
+        setPermissionOverrides(ov);
+      } else {
+        setPermissionOverrides({});
+      }
     }
     setIsLoading(false);
   }
@@ -168,6 +196,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error?.message ?? null };
   }
 
+  async function updatePassword(newPassword: string) {
+    if (!isSupabaseConfigured) {
+      return { error: 'Password updates require a live Supabase connection.' };
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    return { error: error?.message ?? null };
+  }
+
   async function signOut() {
     if (!isSupabaseConfigured) {
       localStorage.removeItem('caketattva-demo-role');
@@ -185,6 +221,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const effectiveUserRole = isSupabaseConfigured ? userRole : demoRole;
   const effectiveStaffRole = isStaffRole(effectiveUserRole) ? effectiveUserRole : null;
+  const profileActive =
+    (profile as (Profile & { is_active?: boolean }) | null)?.is_active !== false;
+  const activePermissions = useMemo(
+    () =>
+      resolveEffectivePermissions(
+        effectiveUserRole,
+        isSupabaseConfigured ? profileActive : true,
+        permissionOverrides,
+      ),
+    [effectiveUserRole, profileActive, permissionOverrides],
+  );
+
+  function hasPermission(key: StaffPermissionKey): boolean {
+    return activePermissions.includes(key);
+  }
 
   return (
     <AuthContext.Provider
@@ -194,6 +245,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         userRole: effectiveUserRole,
         staffRole: effectiveStaffRole,
+        activePermissions,
+        hasPermission,
         profileError,
         isLoading,
         isDemoMode: !isSupabaseConfigured,
@@ -201,6 +254,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInWithEmail,
         signUpWithEmail,
         signInWithGoogle,
+        updatePassword,
         signOut,
         refreshProfile,
         enterDemoRole,

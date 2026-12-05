@@ -216,6 +216,7 @@ export const staffService = {
     orderId: string,
     nextStatus: 'out_for_delivery' | 'delivered',
     markCodCollected: boolean,
+    deliveryNotes?: string,
   ): Promise<void> {
     if (!isSupabaseConfigured) {
       const state = loadDemoState();
@@ -235,6 +236,8 @@ export const staffService = {
 
     const patch: Record<string, unknown> = { order_status: nextStatus };
     if (markCodCollected) patch.payment_status = 'paid';
+    if (deliveryNotes !== undefined) patch.delivery_notes = deliveryNotes.trim() || null;
+    if (nextStatus === 'delivered') patch.delivered_at = new Date().toISOString();
     const { error } = await supabase.from('orders').update(patch).eq('id', orderId);
     if (error) throw new Error(error.message);
   },

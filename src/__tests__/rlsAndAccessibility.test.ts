@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { en } from '@/i18n/en';
 import { kn } from '@/i18n/kn';
 import { hi } from '@/i18n/hi';
+import {
+  ALL_PERMISSION_KEYS,
+  resolveEffectivePermissions,
+} from '@/lib/staffPermissions';
 
 const ROOT = path.resolve(__dirname, '../..');
 
@@ -81,5 +85,34 @@ describe('Multilingual i18n & Accessibility Compliance', () => {
     expect(indexCss).toContain("html[lang='kn']");
     expect(indexCss).toContain("html[lang='hi']");
     expect(indexCss).toContain('prefers-reduced-motion: reduce');
+  });
+});
+
+describe('Phase 3 Staff Operations Migration & Permission Matrix', () => {
+  it('defines staff_tasks, has_permission(), and all 12 standardized permission keys in 004_staff_operations.sql', () => {
+    const migSql = fs.readFileSync(path.join(ROOT, 'supabase/migrations/004_staff_operations.sql'), 'utf8');
+    expect(migSql).toContain('CREATE TABLE IF NOT EXISTS public.staff_tasks');
+    expect(migSql).toContain('CREATE OR REPLACE FUNCTION public.has_permission');
+    expect(migSql).toContain('ENABLE ROW LEVEL SECURITY');
+    expect(migSql).toContain('assigned_delivery_staff_id = auth.uid()');
+    for (const key of ALL_PERMISSION_KEYS) {
+      expect(migSql).toContain(`'${key}'`);
+    }
+  });
+
+  it('resolves role defaults, inactive lockout, super_admin bypass, and user overrides correctly', () => {
+    expect(resolveEffectivePermissions('super_admin', true)).toEqual(ALL_PERMISSION_KEYS);
+    expect(resolveEffectivePermissions('order_manager', false)).toEqual([]);
+    expect(resolveEffectivePermissions('customer', true)).toEqual([]);
+
+    const riderPerms = resolveEffectivePermissions('delivery_staff', true);
+    expect(riderPerms).toEqual(['deliveries.view_assigned', 'deliveries.update_status']);
+
+    const overriddenRider = resolveEffectivePermissions('delivery_staff', true, {
+      'orders.view': true,
+      'deliveries.update_status': false,
+    });
+    expect(overriddenRider).toContain('orders.view');
+    expect(overriddenRider).not.toContain('deliveries.update_status');
   });
 });

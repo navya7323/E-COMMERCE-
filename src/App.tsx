@@ -64,15 +64,26 @@ const AdminBusinessSettingsPage = lazy(() =>
 const StaffLayout = lazy(() =>
   import('@/components/staff/StaffLayout').then((m) => ({ default: m.StaffLayout })),
 );
-const ProductManagerWorkspace = lazy(() =>
-  import('@/pages/staff/ProductManagerWorkspace').then((m) => ({
-    default: m.ProductManagerWorkspace,
-  })),
+const StaffLoginPage = lazy(() =>
+  import('@/pages/staff/StaffLoginPage').then((m) => ({ default: m.StaffLoginPage })),
 );
-const OrderManagerWorkspace = lazy(() =>
-  import('@/pages/staff/OrderManagerWorkspace').then((m) => ({
-    default: m.OrderManagerWorkspace,
-  })),
+const StaffDashboardPage = lazy(() =>
+  import('@/pages/staff/StaffDashboardPage').then((m) => ({ default: m.StaffDashboardPage })),
+);
+const StaffOrdersPage = lazy(() =>
+  import('@/pages/staff/StaffOrdersPage').then((m) => ({ default: m.StaffOrdersPage })),
+);
+const StaffInventoryPage = lazy(() =>
+  import('@/pages/staff/StaffInventoryPage').then((m) => ({ default: m.StaffInventoryPage })),
+);
+const StaffSupportPage = lazy(() =>
+  import('@/pages/staff/StaffSupportPage').then((m) => ({ default: m.StaffSupportPage })),
+);
+const StaffActivityPage = lazy(() =>
+  import('@/pages/staff/StaffActivityPage').then((m) => ({ default: m.StaffActivityPage })),
+);
+const StaffProfilePage = lazy(() =>
+  import('@/pages/staff/StaffProfilePage').then((m) => ({ default: m.StaffProfilePage })),
 );
 const DeliveryStaffWorkspace = lazy(() =>
   import('@/pages/staff/DeliveryStaffWorkspace').then((m) => ({
@@ -138,11 +149,18 @@ export function App() {
             </Route>
 
             {/* Role-Restricted Staff Portal */}
+            <Route path="/staff/login" element={<StaffLoginPage />} />
             <Route path="/staff" element={<StaffLayout />}>
-              <Route path="catalog" element={<ProductManagerWorkspace />} />
-              <Route path="kitchen" element={<OrderManagerWorkspace />} />
+              <Route index element={<StaffDashboardPage />} />
+              <Route path="orders" element={<StaffOrdersPage />} />
+              <Route path="kitchen" element={<StaffOrdersPage />} />
+              <Route path="inventory" element={<StaffInventoryPage />} />
+              <Route path="catalog" element={<StaffInventoryPage />} />
+              <Route path="support" element={<StaffSupportPage />} />
               <Route path="deliveries" element={<DeliveryStaffWorkspace />} />
               <Route path="ledger" element={<AccountantWorkspace />} />
+              <Route path="activity" element={<StaffActivityPage />} />
+              <Route path="profile" element={<StaffProfilePage />} />
             </Route>
           </Routes>
         </Suspense>

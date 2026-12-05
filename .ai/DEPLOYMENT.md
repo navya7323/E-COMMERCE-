@@ -62,10 +62,28 @@ SELECT
   (SELECT COUNT(*) FROM public.shipping_zones) AS shipping_zones_count,
   (SELECT COUNT(*) FROM public.business_settings) AS settings_rows;
 
--- 4. Confirm your Super Admin promotion
+4. **Confirm your Super Admin promotion**
+```sql
 SELECT id, full_name, email, role, is_active
 FROM public.profiles
 WHERE role = 'super_admin';
+```
+
+---
+
+## Step 5: Phase 3 Staff Operations Migration & Edge Function
+1. Execute `supabase/migrations/004_staff_operations.sql` in **Supabase SQL Editor**:
+   - Adds `assigned_order_manager_id`, `delivery_notes`, `delivered_at` on `public.orders`.
+   - Adds `is_allowed` per-user override support to `public.staff_permissions`, `public.has_permission(p_key)`, `public.staff_tasks`, hardened RLS policies, and `log_staff_operational_mutation()` trigger.
+2. Deploy `create-staff-user` Edge Function (requires Supabase CLI linked to your project):
+   ```bash
+   supabase functions deploy create-staff-user
+   ```
+3. Verify Phase 3 schema & RLS:
+```sql
+SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'staff_tasks';
+SELECT public.has_permission('orders.view');
+SELECT policyname, tablename FROM pg_policies WHERE schemaname = 'public' AND tablename IN ('orders', 'staff_tasks', 'staff_permissions');
 ```
 
 ---

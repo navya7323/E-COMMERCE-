@@ -26,6 +26,7 @@ import type {
   AdminSupplier,
 } from '@/types/adminV2';
 import type { ReviewItem } from '@/types/admin';
+import type { StaffPermissionKey, StaffTaskItem } from '@/lib/staffPermissions';
 import type { StaffRole } from '@/types/database';
 
 const DEMO_V2_KEY = 'caketattva-admin-v2-demo-v2';
@@ -452,6 +453,53 @@ export const adminV2Service = {
     if (error) throw new Error(error.message);
   },
 
+  async toggleProductActive(id: string, isActive: boolean): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.products = s.products.map((p) => (p.id === id ? { ...p, is_active: isActive } : p));
+      writeDemo(s, {
+        actor_id: 'u-pm',
+        actor_role: 'product_manager',
+        action: 'PRODUCT_AVAILABILITY',
+        entity_type: 'products',
+        entity_id: id,
+        old_data: { is_active: !isActive },
+        new_data: { is_active: isActive },
+      });
+      return;
+    }
+    const { error } = await supabase.from('products').update({ is_active: isActive }).eq('id', id);
+    if (error) throw new Error(error.message);
+  },
+
+  async updateVariantDailyLimit(variantId: string, dailyLimit: number): Promise<void> {
+    const clean = Math.max(0, Math.round(dailyLimit));
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.products = s.products.map((p) => ({
+        ...p,
+        variants: p.variants.map((v) =>
+          v.id === variantId ? { ...v, daily_baking_limit: clean } : v,
+        ),
+      }));
+      writeDemo(s, {
+        actor_id: 'u-pm',
+        actor_role: 'product_manager',
+        action: 'DAILY_LIMIT_UPDATED',
+        entity_type: 'product_variants',
+        entity_id: variantId,
+        old_data: null,
+        new_data: { daily_baking_limit: clean },
+      });
+      return;
+    }
+    const { error } = await supabase
+      .from('product_variants')
+      .update({ daily_baking_limit: clean })
+      .eq('id', variantId);
+    if (error) throw new Error(error.message);
+  },
+
   // --------------------------------------------------------------------------
   // GST RATES, SHIPPING ZONES, DELIVERY SLOTS & BUSINESS SETTINGS
   // --------------------------------------------------------------------------
@@ -735,6 +783,250 @@ export const adminV2Service = {
       return;
     }
     const { error } = await supabase.from('profiles').update(patch).eq('id', userId);
+    if (error) throw new Error(error.message);
+  },
+
+  async createStaffAccount(input: {
+    fullName: string;
+    email: string;
+    phone?: string;
+    password: string;
+    role: StaffRole;
+    permissionOverrides?: Partial<Record<StaffPermissionKey, boolean>>;
+  }): Promise<{ userId: string }> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      const id = uid('u-staff');
+      s.users.unshift({
+        id,
+        full_name: input.fullName.trim(),
+        email: input.email.trim().toLowerCase(),
+        phone: input.phone?.trim() || null,
+        role: input.role,
+        is_active: true,
+        loyalty_points: 0,
+        created_at: new Date().toISOString(),
+      });
+      if (input.permissionOverrides) {
+        s.staffPermissionOverrides = {
+          ...(s.staffPermissionOverrides ?? {}),
+          [id]: input.permissionOverrides,
+        };
+      }
+      writeDemo(s, {
+        actor_id: 'u-admin',
+        actor_role: 'super_admin',
+        action: 'STAFF_CREATED',
+        entity_type: 'profiles',
+        entity_id: id,
+        old_data: null,
+        new_data: { email: input.email, role: input.role },
+      });
+      return { userId: id };
+    }
+
+    const { data, error } = await supabase.functions.invoke('create-staff-user', {
+      body: input,
+    });
+    if (error) throw new Error(error.message);
+    if (data && typeof data === 'object' && 'error' in data && data.error) {
+      throw new Error(String(data.error));
+    }
+    const uidRes = (data as { userId?: string } | null)?.userId || '';
+    return { userId: uidRes };
+  },
+
+  async getStaffPermissionOverrides(
+    userId: string,
+  ): Promise<Partial<Record<StaffPermissionKey, boolean>>> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      return (s.staffPermissionOverrides ?? {})[userId] ?? {};
+    }
+    const { data, error } = await supabase
+      .from('staff_permissions')
+      .select('permission_key, is_allowed, can_read, can_write')
+      .eq('user_id', userId);
+    if (error) return {};
+    const out: Partial<Record<StaffPermissionKey, boolean>> = {};
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+      const key = String(row.permission_key) as StaffPermissionKey;
+      out[key] =
+        row.is_allowed !== undefined ? Boolean(row.is_allowed) : Boolean(row.can_read || row.can_write);
+    }
+    return out;
+  },
+
+  async saveStaffPermissionOverrides(
+    userId: string,
+    role: StaffRole,
+    overrides: Partial<Record<StaffPermissionKey, boolean>>,
+  ): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.staffPermissionOverrides = {
+        ...(s.staffPermissionOverrides ?? {}),
+        [userId]: overrides,
+      };
+      writeDemo(s, {
+        actor_id: 'u-admin',
+        actor_role: 'super_admin',
+        action: 'PERMISSIONS_UPDATED',
+        entity_type: 'staff_permissions',
+        entity_id: userId,
+        old_data: null,
+        new_data: overrides as Record<string, unknown>,
+      });
+      return;
+    }
+
+    const rows = Object.entries(overrides).map(([permissionKey, isAllowed]) => ({
+      user_id: userId,
+      role,
+      permission_key: permissionKey,
+      can_read: Boolean(isAllowed),
+      can_write: Boolean(isAllowed),
+      can_delete: false,
+      is_allowed: Boolean(isAllowed),
+    }));
+    await supabase.from('staff_permissions').delete().eq('user_id', userId);
+    if (rows.length > 0) {
+      const { error } = await supabase.from('staff_permissions').insert(rows);
+      if (error) throw new Error(error.message);
+    }
+  },
+
+  async listStaffTasks(): Promise<StaffTaskItem[]> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      return s.staffTasks ?? INITIAL_ADMIN_V2_DEMO.staffTasks;
+    }
+    const { data, error } = await supabase
+      .from('staff_tasks')
+      .select('*, assignee:profiles!staff_tasks_assigned_to_fkey(full_name)')
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+      id: String(row.id),
+      title: String(row.title),
+      description: (row.description as string | null) ?? null,
+      assigned_to: String(row.assigned_to),
+      assigned_to_name: (row.assignee as { full_name?: string } | null)?.full_name ?? null,
+      assigned_by: (row.assigned_by as string | null) ?? null,
+      order_id: (row.order_id as string | null) ?? null,
+      priority: (row.priority as StaffTaskItem['priority']) ?? 'medium',
+      status: (row.status as StaffTaskItem['status']) ?? 'pending',
+      due_at: (row.due_at as string | null) ?? null,
+      completed_at: (row.completed_at as string | null) ?? null,
+      created_at: String(row.created_at),
+      updated_at: String(row.updated_at),
+    }));
+  },
+
+  async createStaffTask(input: {
+    title: string;
+    description?: string;
+    assigned_to: string;
+    assigned_to_name?: string;
+    order_id?: string | null;
+    priority: StaffTaskItem['priority'];
+    due_at?: string | null;
+  }): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      const tasks = s.staffTasks ?? [...INITIAL_ADMIN_V2_DEMO.staffTasks];
+      const nowIso = new Date().toISOString();
+      tasks.unshift({
+        id: uid('tsk'),
+        title: input.title.trim(),
+        description: input.description?.trim() || null,
+        assigned_to: input.assigned_to,
+        assigned_to_name: input.assigned_to_name || null,
+        assigned_by: 'u-admin',
+        order_id: input.order_id || null,
+        priority: input.priority,
+        status: 'pending',
+        due_at: input.due_at || null,
+        completed_at: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+      s.staffTasks = tasks;
+      writeDemo(s, {
+        actor_id: 'u-admin',
+        actor_role: 'super_admin',
+        action: 'STAFF_TASK_CREATED',
+        entity_type: 'staff_tasks',
+        entity_id: tasks[0]!.id,
+        old_data: null,
+        new_data: { title: input.title, assigned_to: input.assigned_to },
+      });
+      return;
+    }
+
+    const { data: userRes } = await supabase.auth.getUser();
+    const { error } = await supabase.from('staff_tasks').insert({
+      title: input.title.trim(),
+      description: input.description?.trim() || null,
+      assigned_to: input.assigned_to,
+      assigned_by: userRes.user?.id ?? null,
+      order_id: input.order_id || null,
+      priority: input.priority,
+      due_at: input.due_at || null,
+    });
+    if (error) throw new Error(error.message);
+  },
+
+  async updateStaffTaskStatus(
+    taskId: string,
+    status: StaffTaskItem['status'],
+  ): Promise<void> {
+    const completedAt = status === 'completed' ? new Date().toISOString() : null;
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      const tasks = s.staffTasks ?? [...INITIAL_ADMIN_V2_DEMO.staffTasks];
+      s.staffTasks = tasks.map((t) =>
+        t.id === taskId ? { ...t, status, completed_at: completedAt, updated_at: new Date().toISOString() } : t,
+      );
+      writeDemo(s, {
+        actor_id: 'u-admin',
+        actor_role: 'super_admin',
+        action: 'STAFF_TASK_UPDATED',
+        entity_type: 'staff_tasks',
+        entity_id: taskId,
+        old_data: null,
+        new_data: { status },
+      });
+      return;
+    }
+    const { error } = await supabase
+      .from('staff_tasks')
+      .update({ status, completed_at: completedAt })
+      .eq('id', taskId);
+    if (error) throw new Error(error.message);
+  },
+
+  async assignOrderToStaff(
+    orderId: string,
+    assignment: { assigned_delivery_staff_id?: string | null; assigned_order_manager_id?: string | null },
+  ): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      s.orders = s.orders.map((o) =>
+        o.id === orderId ? { ...o, ...assignment } : o,
+      );
+      writeDemo(s, {
+        actor_id: 'u-admin',
+        actor_role: 'store_manager',
+        action: 'ORDER_ASSIGNED_DELIVERY',
+        entity_type: 'orders',
+        entity_id: orderId,
+        old_data: null,
+        new_data: assignment as Record<string, unknown>,
+      });
+      return;
+    }
+    const { error } = await supabase.from('orders').update(assignment).eq('id', orderId);
     if (error) throw new Error(error.message);
   },
 };

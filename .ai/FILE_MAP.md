@@ -33,6 +33,12 @@
 - `src/components/storefront/EditorialNav.tsx`, `StorefrontShell.tsx`, `CartDrawer.tsx`, `ProductCard.tsx`, `QuickCakeModal.tsx`, `TurntableViewer.tsx`, `Magic360Stage.tsx`, `FlavorPillRail.tsx`, `MoodArchCard.tsx`, `AnatomySliceMap.tsx`, `PatisserieArt.tsx`
 - `src/pages/LandingPage.tsx`, `CatalogPage.tsx`, `ProductDetailPage.tsx`, `CreateYourCakePage.tsx`, `CartPage.tsx`, `WishlistPage.tsx`, `CheckoutPage.tsx`, `ProfilePage.tsx`, `TrackOrderPage.tsx`, `EditorialInfoPages.tsx`
 
+## Phase 3 Staff Portal & Operations (`supabase/migrations/004_staff_operations.sql`, `supabase/functions/create-staff-user/`, `src/pages/staff/`)
+- `supabase/migrations/004_staff_operations.sql` — Order assignment/delivery columns, `staff_permissions.is_allowed`, `has_permission()`, `staff_tasks` table, hardened RLS policies, and audit trigger
+- `supabase/functions/create-staff-user/index.ts` — Service-role Edge Function for admin staff onboarding
+- `src/lib/staffPermissions.ts`, `src/lib/staffService.ts`, `src/components/staff/StaffLayout.tsx`
+- `src/pages/staff/StaffLoginPage.tsx`, `StaffDashboardPage.tsx`, `StaffOrdersPage.tsx`, `StaffInventoryPage.tsx`, `StaffSupportPage.tsx`, `DeliveryStaffWorkspace.tsx`, `AccountantWorkspace.tsx`, `StaffActivityPage.tsx`, `StaffProfilePage.tsx`
+
 ## Tests & Verification
 - `src/__tests__/commerceEngine.test.ts`, `src/__tests__/rlsAndAccessibility.test.ts`
 - `supabase/tests/rls_verification.sql`

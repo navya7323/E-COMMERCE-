@@ -15,3 +15,7 @@
 ## ADR-004: Security-Definer RBAC Helpers for Supabase RLS
 - **Context:** Querying `staff_members` inside RLS policies on `staff_members` or other tables causes recursive policy evaluation in PostgreSQL.
 - **Decision:** Define `SECURITY DEFINER` functions (`get_staff_role()`, `has_staff_role(...)`) owned by postgres with `SET search_path = public` for clean, non-recursive RLS enforcement across all 6 staff roles.
+
+## ADR-005: Granular Permission Matrix (`public.has_permission`) & Per-User Overrides
+- **Context:** Phase 3 requires both role defaults (`store_manager`, `order_manager`, `product_manager`, `delivery_staff`, `accountant`) and per-staff overrides controllable from `/admin/staff`.
+- **Decision:** Mirror the 12 permission keys (`orders.*`, `products.*`, `inventory.adjust_stock`, `customers.view_basic`, `support.manage_reviews_and_inquiries`, `deliveries.*`, `reports.view_financials`) identically in PostgreSQL `public.has_permission(p_key)` (`supabase/migrations/004_staff_operations.sql`) and TypeScript (`src/lib/staffPermissions.ts`). Ensure `profiles.is_active = false` revokes all permissions immediately.

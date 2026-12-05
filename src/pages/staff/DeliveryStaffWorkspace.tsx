@@ -12,6 +12,7 @@ export function DeliveryStaffWorkspace() {
   const [runs, setRuns] = useState<DeliveryRunItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [notesById, setNotesById] = useState<Record<string, string>>({});
 
   async function loadRuns(silent = false) {
     if (!silent) setLoading(true);
@@ -111,36 +112,57 @@ export function DeliveryStaffWorkspace() {
                   </p>
                 </div>
 
-                {/* Action Buttons */}
+                {/* Action Buttons & Optional Delivery Note */}
                 {run.status !== 'delivered' && (
-                  <div className="flex flex-wrap gap-3 justify-end pt-1">
-                    {run.status !== 'out_for_delivery' && (
-                      <button
-                        type="button"
+                  <div className="space-y-3 pt-1">
+                    <input
+                      type="text"
+                      value={notesById[run.id] || ''}
+                      onChange={(e) =>
+                        setNotesById((prev) => ({ ...prev, [run.id]: e.target.value }))
+                      }
+                      placeholder="Optional delivery note (e.g., Handed to recipient / Guard)…"
+                      className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2 text-xs"
+                    />
+                    <div className="flex flex-wrap gap-3 justify-end">
+                      {run.status !== 'out_for_delivery' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await staffService.updateDeliveryStatus(
+                              run.id,
+                              'out_for_delivery',
+                              false,
+                              notesById[run.id],
+                            );
+                            setFeedback(`${run.order_number} marked Out for Delivery.`);
+                            await loadRuns();
+                          }}
+                          className="rounded-full border border-[var(--border-light-subtle)] bg-white px-4 py-2.5 text-xs font-semibold"
+                        >
+                          Start Delivery
+                        </button>
+                      )}
+                      <EditorialButton
+                        variant="solid-dark"
                         onClick={async () => {
-                          await staffService.updateDeliveryStatus(run.id, 'out_for_delivery', false);
-                          setFeedback(`${run.order_number} marked Out for Delivery.`);
+                          await staffService.updateDeliveryStatus(
+                            run.id,
+                            'delivered',
+                            isCodPending,
+                            notesById[run.id],
+                          );
+                          setFeedback(
+                            isCodPending
+                              ? `${run.order_number} delivered & COD ₹${run.total_amount} collected.`
+                              : `${run.order_number} marked Delivered.`,
+                          );
                           await loadRuns();
                         }}
-                        className="rounded-full border border-[var(--border-light-subtle)] bg-white px-4 py-2.5 text-xs font-semibold"
                       >
-                        Start Delivery
-                      </button>
-                    )}
-                    <EditorialButton
-                      variant="solid-dark"
-                      onClick={async () => {
-                        await staffService.updateDeliveryStatus(run.id, 'delivered', isCodPending);
-                        setFeedback(
-                          isCodPending
-                            ? `${run.order_number} delivered & COD ₹${run.total_amount} collected.`
-                            : `${run.order_number} marked Delivered.`,
-                        );
-                        await loadRuns();
-                      }}
-                    >
-                      {isCodPending ? 'Mark Delivered & COD Collected' : 'Mark Delivered'}
-                    </EditorialButton>
+                        {isCodPending ? 'Mark Delivered & COD Collected' : 'Mark Delivered'}
+                      </EditorialButton>
+                    </div>
                   </div>
                 )}
               </div>

@@ -23,3 +23,8 @@
 - Triggers: `update_updated_at_column()`, `handle_new_user()`, `generate_order_number()`, `generate_sequential_invoice_number()`, `log_admin_mutation()`.
 - RLS Helpers (`SECURITY DEFINER`): `public.current_user_role()`, `public.is_admin_or_staff()`.
 - Storage Buckets: `product-media` (public), `banners` (public), `custom-cake-uploads` (private/scoped), `invoices` (private).
+
+## Phase 3 Staff Operations Migration (`supabase/migrations/004_staff_operations.sql`)
+- **`public.orders` Additions:** `assigned_order_manager_id`, `assigned_delivery_staff_id`, `delivery_notes`, `delivered_at`.
+- **`public.staff_permissions` Additions:** `is_allowed` boolean column + unique partial index `uq_staff_permissions_user_key` (`user_id, permission_key`), plus `public.has_permission(p_key TEXT)` (`SECURITY DEFINER`) evaluating `is_active`, `super_admin` bypass, explicit per-user overrides, and 5-role default permission matrix across 12 standardized keys (`orders.*`, `products.*`, `inventory.adjust_stock`, `customers.view_basic`, `support.manage_reviews_and_inquiries`, `deliveries.*`, `reports.view_financials`).
+- **`public.staff_tasks`:** Staff work queue table (`title`, `description`, `assigned_to`, `assigned_by`, `order_id`, `priority`, `status`, `due_at`, `completed_at`) with RLS policies & immutable audit trigger (`log_staff_operational_mutation()`).

@@ -21,3 +21,10 @@
 - [x] Cart Drawer (`CartDrawer.tsx`), Full Cart (`/cart`), Wishlist (`/wishlist`), Coupons, Pin-Code Delivery & Slot Scheduling, and Checkout (`/checkout` via `place_storefront_order`)
 - [x] Customer Auth & Account Portal (`/profile`, `/login`, `/register`, `/account` with Sign In/Up, Google OAuth, Profile/Language Edit, Address CRUD, Celebration Vault, Self-Serve Order Cancellation & 6-Stage Tracking `/track-order`)
 - [x] Verify `typecheck`, `test`, `build` and update `.ai/` memory files
+
+## Phase 3: Complete Staff Panel & Management System
+- [x] Author incremental migration `supabase/migrations/004_staff_operations.sql` (`orders` assignment/delivery fields, `staff_permissions.is_allowed`, `has_permission()`, `staff_tasks`, hardened RLS, audit trigger)
+- [x] Author `supabase/functions/create-staff-user/index.ts` Edge Function for Service-Role staff creation
+- [x] Upgrade `/admin/staff` (`AdminStaffPage.tsx`) with Create Staff modal, 12-key Per-Staff Permission Matrix drawer, Task Assignment queue, and Performance & Activity Monitoring
+- [x] Build permission-gated `/staff/*` portal (`StaffLayout`, `StaffLoginPage`, `StaffDashboardPage`, `StaffOrdersPage`, `StaffInventoryPage`, `StaffSupportPage`, `DeliveryStaffWorkspace`, `AccountantWorkspace`, `StaffActivityPage`, `StaffProfilePage`)
+- [x] Document Phase 3 migration, Edge Function, tests, and update all `.ai/` docs

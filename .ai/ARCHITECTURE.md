@@ -28,3 +28,14 @@ CAKETATTVA uses a React + Vite frontend (`Tailwind CSS` mapped to `DESIGN.md` CS
   - `/create-your-cake` (`CreateYourCakePage.tsx`): Bespoke custom cake studio builder.
   - `/cart` (`CartPage.tsx`), `/wishlist` (`WishlistPage.tsx`), `/checkout` (`CheckoutPage.tsx`): Cart management, coupons, pin-code & slot scheduling, GST/COD checks, and atomic `place_storefront_order` RPC.
   - `/profile`, `/login`, `/register`, `/account`, `/account/orders` (`ProfilePage.tsx`) & `/track-order`, `/orders/:orderNumber` (`TrackOrderPage.tsx`): Email/Google auth & sign-up, profile/language edit, address CRUD, celebration reminders, self-serve cancel, PDF invoices, and 6-stage auto-progressing tracking.
+
+## Staff Operations Portal (`/staff/*` & Permission Matrix)
+- **Permission Engine (`src/lib/staffPermissions.ts` + `public.has_permission`):** 12 standardized keys across 6 staff roles with per-user overrides (`public.staff_permissions.is_allowed`) and `is_active` enforcement in `AuthContext.tsx`.
+- **Staff Portal Routes:**
+  - `/staff/login` (`StaffLoginPage.tsx`): Verifies `profiles.role` & `is_active = true` (rejects customers & suspended accounts).
+  - `/staff` (`StaffDashboardPage.tsx`): Role-adaptive KPI widgets, assigned `staff_tasks` toggle queue, and real-time `notifications`.
+  - `/staff/orders` & `/staff/kitchen` (`StaffOrdersPage.tsx`): Filterable baking/decorating queue, `100% Eggless` vs `Contains Egg` badges, custom photo download, design approval (`orders.approve_custom_design`), status progression (`orders.update_status`), and rider assignment (`orders.assign_delivery`).
+  - `/staff/inventory` & `/staff/catalog` (`StaffInventoryPage.tsx`): Variant stock adjustments writing to `inventory_logs` with mandatory reason notes (`inventory.adjust_stock`) + availability toggle (`products.edit`).
+  - `/staff/support` (`StaffSupportPage.tsx`): Scoped customer lookup (`customers.view_basic`) & review moderation (`support.manage_reviews_and_inquiries`).
+  - `/staff/deliveries` (`DeliveryStaffWorkspace.tsx`) & `/staff/ledger` (`AccountantWorkspace.tsx`): Mobile run-sheet with COD collection & delivery notes, plus read-only GST ledger.
+  - `/staff/activity` (`StaffActivityPage.tsx`) & `/staff/profile` (`StaffProfilePage.tsx`): Personal `activity_logs` summary, contact edit, password change, and active permission badges.

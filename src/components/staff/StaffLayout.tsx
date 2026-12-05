@@ -1,91 +1,87 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import {
+  Activity,
   CakeSlice,
   ChefHat,
-  Truck,
   FileSpreadsheet,
-  Store,
+  LayoutDashboard,
   LogOut,
-  Lock,
   Menu,
-  X,
+  MessageSquare,
   Sparkles,
+  Store,
+  Truck,
+  UserCheck,
+  X,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
-import { EditorialButton } from '@/components/ui/EditorialButton';
 import { useAuth } from '@/context/AuthContext';
+import { StaffLoginPage } from '@/pages/staff/StaffLoginPage';
+import type { StaffPermissionKey } from '@/lib/staffPermissions';
 import type { StaffRole } from '@/types/database';
 
 interface StaffWorkspaceNav {
   to: string;
   label: string;
   icon: typeof CakeSlice;
-  allowedRoles: StaffRole[];
+  requiredAny?: StaffPermissionKey[];
+  exact?: boolean;
 }
 
 const STAFF_WORKSPACES: StaffWorkspaceNav[] = [
   {
-    to: '/staff/catalog',
-    label: 'Product Manager',
-    icon: CakeSlice,
-    allowedRoles: ['super_admin', 'store_manager', 'product_manager'],
+    to: '/staff',
+    label: 'Dashboard & Tasks',
+    icon: LayoutDashboard,
+    exact: true,
   },
   {
-    to: '/staff/kitchen',
-    label: 'Kitchen Queue',
+    to: '/staff/orders',
+    label: 'Orders & Kitchen',
     icon: ChefHat,
-    allowedRoles: ['super_admin', 'store_manager', 'order_manager'],
+    requiredAny: ['orders.view'],
+  },
+  {
+    to: '/staff/inventory',
+    label: 'Products & Inventory',
+    icon: CakeSlice,
+    requiredAny: ['products.view', 'inventory.adjust_stock'],
+  },
+  {
+    to: '/staff/support',
+    label: 'Support & Reviews',
+    icon: MessageSquare,
+    requiredAny: ['customers.view_basic', 'support.manage_reviews_and_inquiries'],
   },
   {
     to: '/staff/deliveries',
     label: 'Delivery Run-Sheet',
     icon: Truck,
-    allowedRoles: ['super_admin', 'store_manager', 'delivery_staff'],
+    requiredAny: ['deliveries.view_assigned'],
   },
   {
     to: '/staff/ledger',
-    label: 'Financial & GST Ledger',
+    label: 'GST & Ledger',
     icon: FileSpreadsheet,
-    allowedRoles: ['super_admin', 'store_manager', 'accountant'],
+    requiredAny: ['reports.view_financials'],
+  },
+  {
+    to: '/staff/activity',
+    label: 'Activity History',
+    icon: Activity,
+  },
+  {
+    to: '/staff/profile',
+    label: 'My Profile & Role',
+    icon: UserCheck,
   },
 ];
 
-export function getDefaultRouteForStaffRole(role: StaffRole | null): string {
-  switch (role) {
-    case 'product_manager':
-      return '/staff/catalog';
-    case 'order_manager':
-      return '/staff/kitchen';
-    case 'delivery_staff':
-      return '/staff/deliveries';
-    case 'accountant':
-      return '/staff/ledger';
-    case 'super_admin':
-    case 'store_manager':
-    default:
-      return '/staff/kitchen';
-  }
-}
-
 export function StaffLayout() {
-  const { staffRole, isLoading, isDemoMode, user, signInWithEmail, signInWithGoogle, signOut, enterDemoRole } =
-    useAuth();
+  const { staffRole, isLoading, isDemoMode, hasPermission, signOut, enterDemoRole } = useAuth();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleLogin(e: FormEvent) {
-    e.preventDefault();
-    setAuthError(null);
-    setSubmitting(true);
-    const { error } = await signInWithEmail(email, password);
-    if (error) setAuthError(error);
-    setSubmitting(false);
-  }
 
   if (isLoading) {
     return (
@@ -96,106 +92,35 @@ export function StaffLayout() {
   }
 
   if (!staffRole) {
-    return (
-      <div className="min-h-screen bg-[var(--bg-cream-primary)] flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-2xl border border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] p-8 shadow-card-subtle space-y-6">
-          <div className="flex flex-col items-center text-center gap-3">
-            <BrandLogo tone="dark-ink" showEmblem />
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-cream-primary)] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em]">
-              <Lock className="h-3 w-3 text-[var(--accent-gold-warm)]" /> Staff Operations Portal
-            </span>
-          </div>
-
-          {isDemoMode ? (
-            <div className="space-y-3">
-              <p className="text-xs text-center text-[var(--text-espresso-secondary)]">
-                Select a staff role to preview its strictly isolated workspace:
-              </p>
-              <div className="grid grid-cols-1 gap-2">
-                {(
-                  [
-                    { role: 'product_manager', label: 'Product Manager (Catalog & Stock)' },
-                    { role: 'order_manager', label: 'Order Manager (Kitchen Lead)' },
-                    { role: 'delivery_staff', label: 'Delivery Staff (Mobile Run-Sheet)' },
-                    { role: 'accountant', label: 'Accountant (Read-Only GST Ledger)' },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.role}
-                    type="button"
-                    onClick={() => enterDemoRole(item.role)}
-                    className="rounded-xl border border-[var(--border-light-subtle)] bg-white px-4 py-2.5 text-xs font-semibold hover:bg-[var(--bg-cream-primary)] transition-colors"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleLogin} className="space-y-4">
-              {user && !staffRole && (
-                <div className="rounded-xl bg-[var(--accent-berry-rose)]/10 p-3 text-xs text-[var(--accent-berry-rose)]">
-                  Signed in as {user.email}, which is not assigned to an active staff role.
-                </div>
-              )}
-              {authError && (
-                <div className="rounded-xl bg-[var(--accent-berry-rose)]/10 p-3 text-xs text-[var(--accent-berry-rose)]">
-                  {authError}
-                </div>
-              )}
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Staff Email"
-                className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2.5 text-sm"
-              />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2.5 text-sm"
-              />
-              <EditorialButton type="submit" variant="solid-dark" className="w-full" disabled={submitting}>
-                {submitting ? 'Signing In…' : 'Sign In to Staff Portal'}
-              </EditorialButton>
-              <button
-                type="button"
-                onClick={() => signInWithGoogle()}
-                className="w-full rounded-full border border-[var(--border-light-subtle)] py-2.5 text-xs font-semibold uppercase"
-              >
-                Continue with Google
-              </button>
-            </form>
-          )}
-
-          <div className="text-center pt-2 border-t border-[var(--border-light-subtle)]">
-            <Link to="/" className="text-xs text-[var(--text-espresso-muted)] hover:text-[var(--text-espresso-primary)]">
-              ← Return to Storefront
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
+    return <StaffLoginPage />;
   }
 
-  const permittedWorkspaces = STAFF_WORKSPACES.filter((w) => w.allowedRoles.includes(staffRole));
-  const currentWorkspace = STAFF_WORKSPACES.find((w) => location.pathname.startsWith(w.to));
-
-  // Enforce strict role isolation on subroutes
-  if (location.pathname === '/staff' || location.pathname === '/staff/') {
-    return <Navigate to={getDefaultRouteForStaffRole(staffRole)} replace />;
+  function isNavPermitted(ws: StaffWorkspaceNav): boolean {
+    if (!ws.requiredAny || ws.requiredAny.length === 0) return true;
+    return ws.requiredAny.some((k) => hasPermission(k));
   }
-  if (currentWorkspace && !currentWorkspace.allowedRoles.includes(staffRole)) {
-    return <Navigate to={getDefaultRouteForStaffRole(staffRole)} replace />;
+
+  const permittedWorkspaces = STAFF_WORKSPACES.filter(isNavPermitted);
+
+  // Route guard supporting both Phase 3 paths & legacy aliases (/staff/kitchen, /staff/catalog)
+  const routeCheckPath =
+    location.pathname.startsWith('/staff/kitchen')
+      ? '/staff/orders'
+      : location.pathname.startsWith('/staff/catalog')
+        ? '/staff/inventory'
+        : location.pathname;
+
+  const matchedNav = STAFF_WORKSPACES.find((w) =>
+    w.exact ? routeCheckPath === w.to || routeCheckPath === `${w.to}/` : routeCheckPath.startsWith(w.to),
+  );
+
+  if (matchedNav && !isNavPermitted(matchedNav)) {
+    return <Navigate to="/staff" replace />;
   }
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between p-5 bg-[var(--bg-espresso-deep)] text-[var(--text-cream-primary)]">
-      <div className="space-y-8">
+      <div className="space-y-7 overflow-y-auto">
         <div className="flex items-center justify-between">
           <Link to="/" onClick={() => setSidebarOpen(false)}>
             <BrandLogo tone="light-ink" size="sm" />
@@ -210,13 +135,14 @@ export function StaffLayout() {
           </button>
         </div>
 
-        <nav className="space-y-1.5" aria-label="Staff Workspaces">
+        <nav className="space-y-1" aria-label="Staff Workspaces">
           {permittedWorkspaces.map((ws) => {
             const Icon = ws.icon;
             return (
               <NavLink
                 key={ws.to}
                 to={ws.to}
+                end={Boolean(ws.exact)}
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-medium transition-colors ${
@@ -244,11 +170,11 @@ export function StaffLayout() {
               aria-label="Switch preview staff role"
               className="w-full rounded-lg bg-[var(--bg-espresso-deep)] border border-[var(--border-dark-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-cream-primary)]"
             >
-              <option value="product_manager">product_manager</option>
+              <option value="store_manager">store_manager</option>
               <option value="order_manager">order_manager</option>
+              <option value="product_manager">product_manager</option>
               <option value="delivery_staff">delivery_staff</option>
               <option value="accountant">accountant</option>
-              <option value="store_manager">store_manager</option>
               <option value="super_admin">super_admin</option>
             </select>
           </div>
@@ -296,8 +222,8 @@ export function StaffLayout() {
               <Menu className="h-4 w-4" />
             </button>
             <div>
-              <p className="eyebrow-label text-[var(--text-espresso-muted)]">CAKETATTVA OPERATIONS</p>
-              <p className="text-xs font-semibold">{currentWorkspace?.label || 'Staff Portal'}</p>
+              <p className="eyebrow-label text-[var(--text-espresso-muted)]">CAKETATTVA STAFF PORTAL</p>
+              <p className="text-xs font-semibold">{matchedNav?.label || 'Operations'}</p>
             </div>
           </div>
 
@@ -308,7 +234,7 @@ export function StaffLayout() {
               </span>
             )}
             <span className="rounded-full bg-[var(--bg-espresso-deep)] text-[var(--text-cream-primary)] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]">
-              {staffRole.replace('_', ' ')}
+              {staffRole.replace(/_/g, ' ')}
             </span>
           </div>
         </header>
