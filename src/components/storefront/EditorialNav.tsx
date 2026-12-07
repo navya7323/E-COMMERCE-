@@ -12,11 +12,13 @@ import {
   Zap,
   Check,
   Tag,
+  LogOut,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { storefrontService } from '@/lib/storefrontService';
+import { useAuth } from '@/context/AuthContext';
 import { useLocationStore } from '@/store/useLocationStore';
 import { useTranslations } from '@/store/useLocaleStore';
 import { getCartTotals, useCartStore } from '@/store/useCartStore';
@@ -35,6 +37,8 @@ const CATEGORY_QUICK_LINKS = [
 export function EditorialNav({ transparentOnTop = false }: { transparentOnTop?: boolean }) {
   const { t, locale } = useTranslations();
   const navigate = useNavigate();
+  const { user, profile, userRole, isDemoMode, signOut } = useAuth();
+  const isAuthenticatedUser = Boolean(user || (isDemoMode && userRole));
   const items = useCartStore((s) => s.items);
   const openDrawer = useCartStore((s) => s.openDrawer);
   const { itemCount } = getCartTotals(items);
@@ -372,13 +376,44 @@ export function EditorialNav({ transparentOnTop = false }: { transparentOnTop?: 
               <Search className="h-5 w-5 stroke-[1.5]" />
             </button>
 
-            <Link
-              to="/profile"
-              aria-label="Customer Profile"
-              className="hidden sm:inline-flex p-1.5 text-[var(--text-espresso-primary)] hover:text-[var(--accent-gold-warm)] transition-colors"
-            >
-              <User className="h-5 w-5 stroke-[1.5]" />
-            </Link>
+            {isAuthenticatedUser ? (
+              <div className="hidden sm:flex items-center gap-2">
+                <Link
+                  to="/profile"
+                  aria-label="Customer Profile"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-light-subtle)] bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-[var(--text-espresso-primary)] hover:border-[var(--accent-gold-warm)] transition-colors"
+                >
+                  <User className="h-3.5 w-3.5 text-[var(--accent-gold-warm)]" />
+                  <span className="max-w-[90px] truncate">
+                    {profile?.username ? `@${profile.username}` : profile?.full_name?.split(' ')[0] || 'Account'}
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  aria-label="Log out"
+                  title="Log out"
+                  className="p-1.5 text-[var(--text-espresso-muted)] hover:text-[var(--accent-berry-rose)] transition-colors"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="hidden sm:flex items-center gap-2">
+                <Link
+                  to="/login"
+                  className="rounded-full border border-[var(--border-light-subtle)] bg-white/90 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-espresso-primary)] hover:border-[var(--accent-gold-warm)] transition-colors"
+                >
+                  Login
+                </Link>
+                <Link
+                  to="/signup"
+                  className="rounded-full bg-[var(--accent-cocoa-cta)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:opacity-90 transition-opacity"
+                >
+                  Sign Up
+                </Link>
+              </div>
+            )}
 
             <button
               type="button"
@@ -548,13 +583,44 @@ export function EditorialNav({ transparentOnTop = false }: { transparentOnTop?: 
                 >
                   {t.nav.trackOrder}
                 </Link>
-                <Link
-                  to="/profile"
-                  onClick={() => setMenuOpen(false)}
-                  className="text-sm text-[var(--text-cream-secondary)] hover:text-white"
-                >
-                  My Profile, Addresses &amp; Reminders
-                </Link>
+                {isAuthenticatedUser ? (
+                  <>
+                    <Link
+                      to="/profile"
+                      onClick={() => setMenuOpen(false)}
+                      className="text-sm text-[var(--text-cream-secondary)] hover:text-white"
+                    >
+                      My Profile, Addresses &amp; Orders
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void signOut();
+                      }}
+                      className="text-left text-sm text-[var(--accent-gold-warm)] hover:underline inline-flex items-center gap-1.5"
+                    >
+                      <LogOut className="h-4 w-4" /> Log Out
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <Link
+                      to="/login"
+                      onClick={() => setMenuOpen(false)}
+                      className="rounded-full border border-[var(--border-dark-subtle)] px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.1em] hover:bg-white hover:text-[var(--text-espresso-primary)] transition-colors"
+                    >
+                      Customer Login
+                    </Link>
+                    <Link
+                      to="/signup"
+                      onClick={() => setMenuOpen(false)}
+                      className="rounded-full bg-[var(--accent-gold-warm)] text-[var(--bg-espresso-deep)] px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.1em]"
+                    >
+                      Create Account
+                    </Link>
+                  </div>
+                )}
                 <div className="pt-4 flex gap-4 text-xs text-[var(--text-cream-muted)]">
                   <Link to="/admin" onClick={() => setMenuOpen(false)} className="hover:text-white">
                     {t.nav.adminPortal}

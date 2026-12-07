@@ -17,6 +17,8 @@ import {
   X,
   LogOut,
   Sparkles,
+  BarChart3,
+  MessageSquare,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useAuth } from '@/context/AuthContext';
@@ -57,6 +59,18 @@ const ADMIN_NAV: AdminNavEntry[] = [
     label: 'Orders & Invoices',
     icon: ClipboardList,
     roles: ['super_admin', 'store_manager', 'order_manager', 'accountant'],
+  },
+  {
+    to: '/admin/reports',
+    label: 'Sales & Order Reports',
+    icon: BarChart3,
+    roles: ['super_admin', 'store_manager', 'accountant'],
+  },
+  {
+    to: '/admin/enquiries',
+    label: 'Customer Enquiries',
+    icon: MessageSquare,
+    roles: ['super_admin', 'store_manager', 'order_manager'],
   },
   {
     to: '/admin/marketing',
@@ -103,18 +117,44 @@ const ADMIN_NAV: AdminNavEntry[] = [
 ];
 
 export function AdminLayout() {
-  const { userRole, staffRole, isLoading, isDemoMode, signOut, enterDemoRole } = useAuth();
+  const { user, userRole, staffRole, isLoading, isDemoMode, signOut, enterDemoRole, verifyServerAdminAccess } = useAuth();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
+  const [serverCheckDone, setServerCheckDone] = useState(false);
+  const [serverAuthorized, setServerAuthorized] = useState(false);
 
   useEffect(() => {
-    if (!staffRole || staffRole === 'delivery_staff') return;
-    adminV2Service.listNotifications().then(setNotifications).catch(() => {});
-  }, [staffRole]);
+    let active = true;
+    if (isLoading) return;
+    if (!user && !isDemoMode) {
+      setServerAuthorized(false);
+      setServerCheckDone(true);
+      return;
+    }
+    verifyServerAdminAccess()
+      .then((res) => {
+        if (!active) return;
+        setServerAuthorized(res.authorized);
+        setServerCheckDone(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setServerAuthorized(false);
+        setServerCheckDone(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, userRole, isLoading, isDemoMode]);
 
-  if (isLoading) {
+  useEffect(() => {
+    if (!staffRole || staffRole === 'delivery_staff' || !serverAuthorized) return;
+    adminV2Service.listNotifications().then(setNotifications).catch(() => {});
+  }, [staffRole, serverAuthorized]);
+
+  if (isLoading || !serverCheckDone) {
     return (
       <div className="min-h-screen bg-[var(--bg-cream-primary)] flex items-center justify-center">
         <p className="eyebrow-label text-[var(--text-espresso-secondary)]">Verifying Admin Session…</p>
@@ -128,7 +168,7 @@ export function AdminLayout() {
       staffRole,
     );
 
-  if (!isAllowedAdminRole || userRole === 'customer') {
+  if (!serverAuthorized || !isAllowedAdminRole || userRole === 'customer' || (!user && !isDemoMode)) {
     return <Navigate to="/admin/login" replace />;
   }
 

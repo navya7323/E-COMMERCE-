@@ -272,10 +272,26 @@ export interface AdminActivityLogItem {
 export interface AdminStaffUserRow {
   id: string;
   full_name: string | null;
+  username?: string | null;
   email: string | null;
   phone: string | null;
+  address?: string | null;
   role: StaffRole | 'customer';
   is_active: boolean;
   loyalty_points: number;
   created_at: string;
+}
+
+export interface AdminSupportInquiry {
+  id: string;
+  user_id: string | null;
+  name: string;
+  email: string;
+  phone: string | null;
+  subject: string;
+  message: string;
+  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  admin_notes: string | null;
+  created_at: string;
+  updated_at?: string;
 }

@@ -6,11 +6,14 @@ import { getCartTotals, useCartStore } from '@/store/useCartStore';
 import { storefrontService } from '@/lib/storefrontService';
 import { resolveI18n } from '@/i18n';
 import { useTranslations } from '@/store/useLocaleStore';
+import { useAuth } from '@/context/AuthContext';
 import { EditorialButton } from '@/components/ui/EditorialButton';
 import type { Coupon, ProductAddon } from '@/types/database';
 
 export function CartDrawer() {
   const { locale } = useTranslations();
+  const { user, userRole, isDemoMode } = useAuth();
+  const isAuthenticatedUser = Boolean(user || (isDemoMode && userRole));
   const items = useCartStore((s) => s.items);
   const isOpen = useCartStore((s) => s.isDrawerOpen);
   const closeDrawer = useCartStore((s) => s.closeDrawer);
@@ -275,9 +278,27 @@ export function CartDrawer() {
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2">
-                  <Link to="/checkout" onClick={closeDrawer} className="block">
+                  {!isAuthenticatedUser && (
+                    <p className="text-[11px] text-center text-[var(--text-espresso-secondary)]">
+                      Login required before checkout — your bag stays saved.
+                    </p>
+                  )}
+                  <Link
+                    to={isAuthenticatedUser ? '/checkout' : '/login?redirect=/checkout'}
+                    state={
+                      isAuthenticatedUser
+                        ? undefined
+                        : {
+                            from: '/checkout',
+                            message:
+                              'Please sign in to proceed to checkout. Your shopping bag is preserved.',
+                          }
+                    }
+                    onClick={closeDrawer}
+                    className="block"
+                  >
                     <EditorialButton variant="solid-dark" withArrow className="w-full">
-                      Proceed to Checkout
+                      {isAuthenticatedUser ? 'Proceed to Checkout' : 'Login to Checkout'}
                     </EditorialButton>
                   </Link>
                   <Link

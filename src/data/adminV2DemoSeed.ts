@@ -19,6 +19,7 @@ import type {
   AdminStaffUserRow,
   AdminSubcategory,
   AdminSupplier,
+  AdminSupportInquiry,
 } from '@/types/adminV2';
 import type { ReviewItem } from '@/types/admin';
 import type { StaffPermissionKey, StaffTaskItem } from '@/lib/staffPermissions';
@@ -43,6 +44,7 @@ export interface AdminV2DemoState {
   users: AdminStaffUserRow[];
   staffTasks: StaffTaskItem[];
   staffPermissionOverrides: Record<string, Partial<Record<StaffPermissionKey, boolean>>>;
+  supportInquiries?: AdminSupportInquiry[];
 }
 
 export const INITIAL_ADMIN_V2_DEMO: AdminV2DemoState = {
@@ -663,4 +665,18 @@ export const INITIAL_ADMIN_V2_DEMO: AdminV2DemoState = {
     },
   ],
   staffPermissionOverrides: {},
+  supportInquiries: [
+    {
+      id: 'inq-v2-1',
+      user_id: null,
+      name: 'Kavya Hegde',
+      email: 'kavya.hegde@example.com',
+      phone: '9845011223',
+      subject: '3-Tier Wedding Cake Tasting Request',
+      message: 'Looking for a Belgian chocolate and rose pistachio tier cake for 120 guests in Udupi next month.',
+      status: 'open',
+      admin_notes: null,
+      created_at: '2026-12-04T11:30:00Z',
+    },
+  ],
 };

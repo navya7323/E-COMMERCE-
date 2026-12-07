@@ -71,6 +71,7 @@ export function AdminCatalogPage() {
   const [restockReason, setRestockReason] = useState('Fresh studio batch & ingredient restock');
 
   // Category & Brand quick forms
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [catName, setCatName] = useState('');
   const [catKn, setCatKn] = useState('');
   const [catHi, setCatHi] = useState('');
@@ -394,7 +395,9 @@ export function AdminCatalogPage() {
                             <button
                               type="button"
                               onClick={async () => {
+                                if (!window.confirm(`Delete product "${p.name}"?`)) return;
                                 await adminV2Service.deleteProduct(p.id);
+                                setFeedback(`Deleted product ${p.name}.`);
                                 await loadAll();
                               }}
                               className="rounded-lg border p-1.5 text-[var(--accent-berry-rose)]"
@@ -497,15 +500,20 @@ export function AdminCatalogPage() {
                 onSubmit={async (e) => {
                   e.preventDefault();
                   await adminV2Service.upsertCategory({
+                    id: editingCatId ?? undefined,
                     name: catName,
                     slug: catSlug || catName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
                     name_i18n: { en: catName, ...(catKn ? { kn: catKn } : {}), ...(catHi ? { hi: catHi } : {}) },
                     description: null,
                     description_i18n: { en: '' },
                     mood_tag: catMood || null,
-                    display_order: categories.length + 1,
+                    display_order: editingCatId
+                      ? (catById.get(editingCatId)?.display_order ?? categories.length + 1)
+                      : categories.length + 1,
                     is_active: true,
                   });
+                  setFeedback(editingCatId ? `Updated category ${catName}.` : `Added category ${catName}.`);
+                  setEditingCatId(null);
                   setCatName('');
                   setCatKn('');
                   setCatHi('');
@@ -539,9 +547,26 @@ export function AdminCatalogPage() {
                   placeholder="Mood Tag"
                   className="rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2"
                 />
-                <EditorialButton type="submit" variant="solid-dark">
-                  + Add Category
-                </EditorialButton>
+                <div className="flex gap-2">
+                  <EditorialButton type="submit" variant="solid-dark" className="flex-1">
+                    {editingCatId ? 'Update Category' : '+ Add Category'}
+                  </EditorialButton>
+                  {editingCatId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCatId(null);
+                        setCatName('');
+                        setCatKn('');
+                        setCatHi('');
+                        setCatSlug('');
+                      }}
+                      className="rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </form>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -554,16 +579,34 @@ export function AdminCatalogPage() {
                           KN: {cat.name_i18n?.kn || '—'} · HI: {cat.name_i18n?.hi || '—'}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await adminV2Service.deleteCategory(cat.id);
-                          await loadAll();
-                        }}
-                        className="text-[var(--accent-berry-rose)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCatId(cat.id);
+                            setCatName(cat.name);
+                            setCatKn(cat.name_i18n?.kn || '');
+                            setCatHi(cat.name_i18n?.hi || '');
+                            setCatSlug(cat.slug);
+                            setCatMood(cat.mood_tag || '');
+                          }}
+                          className="rounded-lg border p-1.5"
+                          title="Edit category"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adminV2Service.deleteCategory(cat.id);
+                            await loadAll();
+                          }}
+                          className="text-[var(--accent-berry-rose)] p-1.5"
+                          title="Delete category"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {subcategories

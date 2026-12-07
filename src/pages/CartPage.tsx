@@ -7,10 +7,13 @@ import { getCartTotals, useCartStore } from '@/store/useCartStore';
 import { storefrontService } from '@/lib/storefrontService';
 import { resolveI18n } from '@/i18n';
 import { useTranslations } from '@/store/useLocaleStore';
+import { useAuth } from '@/context/AuthContext';
 import type { Coupon, ProductAddon } from '@/types/database';
 
 export function CartPage() {
   const { locale } = useTranslations();
+  const { user, userRole, isDemoMode } = useAuth();
+  const isAuthenticatedUser = Boolean(user || (isDemoMode && userRole));
   const items = useCartStore((s) => s.items);
   const updateQuantity = useCartStore((s) => s.updateQuantity);
   const removeItem = useCartStore((s) => s.removeItem);
@@ -255,9 +258,27 @@ export function CartPage() {
                     </div>
                   )}
 
-                  <Link to="/checkout" className="block">
+                  {!isAuthenticatedUser && (
+                    <p className="text-[11px] text-[var(--text-espresso-secondary)] bg-[var(--bg-cream-primary)] rounded-xl px-3 py-2">
+                      Sign in or create a free customer account to place your order. Your cart items will be preserved.
+                    </p>
+                  )}
+
+                  <Link
+                    to={isAuthenticatedUser ? '/checkout' : '/login?redirect=/checkout'}
+                    state={
+                      isAuthenticatedUser
+                        ? undefined
+                        : {
+                            from: '/checkout',
+                            message:
+                              'Please sign in to proceed to checkout. Your shopping bag is preserved.',
+                          }
+                    }
+                    className="block"
+                  >
                     <EditorialButton variant="solid-dark" withArrow className="w-full">
-                      Proceed to Checkout
+                      {isAuthenticatedUser ? 'Proceed to Checkout' : 'Login to Proceed to Checkout'}
                     </EditorialButton>
                   </Link>
                 </div>

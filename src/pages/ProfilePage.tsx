@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { MapPin, CalendarHeart, Heart, Award, Package, Plus, Trash2, LogOut, FileDown, UserCheck } from 'lucide-react';
 import { StorefrontShell } from '@/components/storefront/StorefrontShell';
 import { EditorialButton } from '@/components/ui/EditorialButton';
@@ -11,33 +11,22 @@ import type { Product } from '@/types/database';
 import type { AdminOrderView } from '@/types/admin';
 
 export function ProfilePage() {
-  const { pathname } = useLocation();
   const { locale, setLocale } = useLocaleStore();
   const {
     user,
     profile,
+    userRole,
+    isLoading,
     isDemoMode,
-    signInWithEmail,
-    signUpWithEmail,
-    signInWithGoogle,
     signOut,
     refreshProfile,
   } = useAuth();
+  const isAuthenticatedUser = Boolean(user || (isDemoMode && userRole));
   const [addresses, setAddresses] = useState<CustomerAddress[]>([]);
   const [reminders, setReminders] = useState<CelebrationReminder[]>([]);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<AdminOrderView[]>([]);
-
-  // Auth mode & form state
-  const [authMode, setAuthMode] = useState<'login' | 'register'>(() =>
-    pathname === '/register' ? 'register' : 'login',
-  );
-  const [fullNameInput, setFullNameInput] = useState('');
-  const [phoneInput, setPhoneInput] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [authMsg, setAuthMsg] = useState<string | null>(null);
 
   // Profile edit state
   const [editFullName, setEditFullName] = useState('');
@@ -72,10 +61,6 @@ export function ProfilePage() {
   }
 
   useEffect(() => {
-    setAuthMode(pathname === '/register' ? 'register' : 'login');
-  }, [pathname]);
-
-  useEffect(() => {
     if (profile) {
       setEditFullName(profile.full_name || '');
       setEditPhone(profile.phone || '');
@@ -83,25 +68,29 @@ export function ProfilePage() {
   }, [profile]);
 
   useEffect(() => {
-    loadAll();
-  }, [user?.id]);
-
-  async function handleLogin(e: FormEvent) {
-    e.preventDefault();
-    setAuthMsg(null);
-    if (authMode === 'register') {
-      const res = await signUpWithEmail(email, password, fullNameInput, phoneInput);
-      if (res.error) {
-        setAuthMsg(res.error);
-      } else if (res.needsEmailConfirmation) {
-        setAuthMsg('Account created! Please check your email inbox to confirm your address.');
-      } else {
-        setAuthMsg('Account created and signed in!');
-      }
-      return;
+    if (isAuthenticatedUser) {
+      loadAll();
     }
-    const { error } = await signInWithEmail(email, password);
-    setAuthMsg(error ?? 'Signed in!');
+  }, [user?.id, isAuthenticatedUser]);
+
+  if (isLoading) {
+    return (
+      <StorefrontShell>
+        <div className="py-24 text-center text-sm text-[var(--text-espresso-secondary)]">
+          Loading your Tattva profile…
+        </div>
+      </StorefrontShell>
+    );
+  }
+
+  if (!isAuthenticatedUser) {
+    return (
+      <Navigate
+        to="/login?redirect=/profile"
+        state={{ from: '/profile', message: 'Please log in to access your Tattva profile and orders.' }}
+        replace
+      />
+    );
   }
 
   async function handleSaveProfile(e: FormEvent) {
@@ -176,6 +165,11 @@ export function ProfilePage() {
                 {profile?.full_name || user?.email || (isDemoMode ? 'Guest Preview Profile' : 'Welcome to CAKETATTVA')}
               </h1>
               <p className="text-xs text-[var(--text-cream-secondary)]">
+                {profile?.username && (
+                  <>
+                    Username: <strong className="text-white">@{profile.username}</strong> ·{' '}
+                  </>
+                )}
                 Referral Code: <strong className="text-white">{profile?.referral_code || 'TATTVA150'}</strong> — Give ₹150, Get ₹150
               </p>
             </div>
@@ -189,105 +183,17 @@ export function ProfilePage() {
                   {profile?.loyalty_points ?? 230} pts
                 </p>
               </div>
-              {user && (
+              {isAuthenticatedUser && (
                 <button
                   type="button"
                   onClick={() => signOut()}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-dark-subtle)] px-4 py-2 text-xs"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-dark-subtle)] px-4 py-2 text-xs hover:bg-white hover:text-[var(--text-espresso-primary)] transition-colors"
                 >
-                  <LogOut className="h-3.5 w-3.5" /> Sign Out
+                  <LogOut className="h-3.5 w-3.5" /> Log Out
                 </button>
               )}
             </div>
           </div>
-
-          {/* Auth Card if live Supabase & not signed in */}
-          {!isDemoMode && !user && (
-            <div className="max-w-md rounded-2xl border border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] p-6 space-y-4">
-              <div className="flex gap-2 rounded-full bg-[var(--bg-cream-primary)] p-1 text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('login');
-                    setAuthMsg(null);
-                  }}
-                  className={`flex-1 rounded-full py-1.5 transition-colors ${
-                    authMode === 'login'
-                      ? 'bg-[var(--accent-cocoa-cta)] text-white'
-                      : 'text-[var(--text-espresso-secondary)]'
-                  }`}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('register');
-                    setAuthMsg(null);
-                  }}
-                  className={`flex-1 rounded-full py-1.5 transition-colors ${
-                    authMode === 'register'
-                      ? 'bg-[var(--accent-cocoa-cta)] text-white'
-                      : 'text-[var(--text-espresso-secondary)]'
-                  }`}
-                >
-                  Create Account
-                </button>
-              </div>
-              <h2 className="font-display text-2xl font-medium">
-                {authMode === 'register' ? 'Join CAKETATTVA Rewards' : 'Sign In / Sync Guest Orders'}
-              </h2>
-              {authMsg && <p className="text-xs text-[var(--accent-berry-rose)]">{authMsg}</p>}
-              <form onSubmit={handleLogin} className="space-y-3">
-                {authMode === 'register' && (
-                  <>
-                    <input
-                      type="text"
-                      required
-                      value={fullNameInput}
-                      onChange={(e) => setFullNameInput(e.target.value)}
-                      placeholder="Full Name"
-                      className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2 text-sm"
-                    />
-                    <input
-                      type="tel"
-                      value={phoneInput}
-                      onChange={(e) => setPhoneInput(e.target.value)}
-                      placeholder="Mobile Phone (10 digits, optional)"
-                      className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2 text-sm"
-                    />
-                  </>
-                )}
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email"
-                  className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2 text-sm"
-                />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password (min 6 chars)"
-                  className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2 text-sm"
-                />
-                <EditorialButton type="submit" variant="solid-dark" className="w-full">
-                  {authMode === 'register' ? 'Register Account' : 'Sign In'}
-                </EditorialButton>
-              </form>
-              <button
-                type="button"
-                onClick={() => signInWithGoogle()}
-                className="w-full rounded-full border border-[var(--border-light-subtle)] py-2 text-xs font-semibold uppercase"
-              >
-                Continue with Google
-              </button>
-            </div>
-          )}
 
           {/* Account Profile Details when signed in */}
           {user && (

@@ -45,8 +45,12 @@ export type DesignReviewStatus = 'not_required' | 'pending' | 'approved' | 'reje
 export interface Profile {
   id: string;
   full_name: string | null;
+  username?: string | null;
   email: string | null;
   phone: string | null;
+  address?: string | null;
+  role?: StaffRole | 'customer';
+  is_active?: boolean;
   avatar_url: string | null;
   preferred_locale: Locale;
   loyalty_points: number;

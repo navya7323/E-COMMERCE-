@@ -1233,6 +1233,7 @@ export const storefrontService = {
   },
 
   async submitSupportInquiry(input: {
+    userId?: string | null;
     name: string;
     email: string;
     phone?: string;
@@ -1243,7 +1244,7 @@ export const storefrontService = {
       const state = readDemoAdmin();
       state.inquiries.unshift({
         id: `inq-${Date.now()}`,
-        user_id: null,
+        user_id: input.userId || null,
         name: input.name,
         email: input.email,
         phone: input.phone || null,
@@ -1256,12 +1257,25 @@ export const storefrontService = {
       writeDemoAdmin(state);
       return;
     }
-    await supabase.from('notifications').insert({
-      target_role: 'super_admin',
-      channel: 'in_app',
-      title: `Support Inquiry: ${input.subject}`,
-      message: `${input.name} (${input.email}): ${input.message}`,
-      type: 'support_inquiry',
+
+    const { error } = await supabase.from('support_inquiries').insert({
+      user_id: input.userId || null,
+      name: input.name.trim(),
+      email: input.email.trim().toLowerCase(),
+      phone: input.phone?.trim() || null,
+      subject: input.subject.trim(),
+      message: input.message.trim(),
     });
+
+    if (error) {
+      // Fallback to notifications if support_inquiries table isn't deployed yet
+      await supabase.from('notifications').insert({
+        target_role: 'super_admin',
+        channel: 'in_app',
+        title: `Support Inquiry: ${input.subject}`,
+        message: `${input.name} (${input.email}): ${input.message}`,
+        type: 'support_inquiry',
+      });
+    }
   },
 };

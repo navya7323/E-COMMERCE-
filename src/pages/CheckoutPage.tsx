@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { MapPin, Calendar, Clock, Gift, Building2, Tag, AlertCircle, ShieldCheck } from 'lucide-react';
 import { StorefrontShell } from '@/components/storefront/StorefrontShell';
 import { EditorialButton } from '@/components/ui/EditorialButton';
@@ -22,7 +22,8 @@ import type { BusinessSettings, DeliverySlot, DeliveryZone } from '@/types/datab
 
 export function CheckoutPage() {
   const navigate = useNavigate();
-  const { user, profile } = useAuth();
+  const { user, profile, userRole, isLoading, isDemoMode } = useAuth();
+  const isAuthenticatedUser = Boolean(user || (isDemoMode && userRole));
   const items = useCartStore((s) => s.items);
   const clearCart = useCartStore((s) => s.clearCart);
   const { subtotal, hasCustomDesignReview } = getCartTotals(items);
@@ -60,9 +61,11 @@ export function CheckoutPage() {
   const minDate = new Date(Date.now() + (hasCustomDesignReview ? 24 : 0) * 3600 * 1000)
     .toISOString()
     .slice(0, 10);
-  const [deliveryDate, setDeliveryDate] = useState(minDate);
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [deliveryDate, setDeliveryDate] = useState('');
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
 
+  const [showGiftAndGstin, setShowGiftAndGstin] = useState(false);
   const [isGift, setIsGift] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [hidePriceOnSlip, setHidePriceOnSlip] = useState(false);
@@ -96,7 +99,6 @@ export function CheckoutPage() {
       setSettings(biz);
       setSlots(slotList);
       setActiveZones(zoneRes.zones);
-      if (slotList[0]) setSelectedSlotId(slotList[0].id);
       if (savedPin && savedPin.length === 6) {
         void runPincodeCheck(savedPin);
       }
@@ -156,7 +158,9 @@ export function CheckoutPage() {
     }
   }
 
-  const selectedSlot = slots.find((s) => s.id === selectedSlotId) ?? slots[0] ?? null;
+  const selectedSlot = scheduleEnabled
+    ? (slots.find((s) => s.id === selectedSlotId) ?? null)
+    : null;
   const subtotalAfterDiscount = Math.max(0, subtotal - couponDiscount);
 
   const { deliveryFee, slotSurcharge } = settings
@@ -216,6 +220,11 @@ export function CheckoutPage() {
   async function handleSubmitOrder(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
+    if (!isAuthenticatedUser) {
+      setErrorMsg('Please log in or create an account before placing an order.');
+      navigate('/login?redirect=/checkout', { replace: true });
+      return;
+    }
     if (items.length === 0) return;
 
     if (!customerName.trim() || !customerPhone.trim() || !customerEmail.trim()) {
@@ -271,9 +280,11 @@ export function CheckoutPage() {
             ? { address_line1: addressLine1, city, state: stateName, pincode }
             : null,
         deliveryPincode: fulfillmentType === 'delivery' ? pincode || null : null,
-        deliveryDate,
+        deliveryDate: scheduleEnabled && deliveryDate ? deliveryDate : minDate,
         deliverySlotId: selectedSlot?.id ?? null,
-        deliverySlotLabel: selectedSlot?.label ?? 'Store Pickup',
+        deliverySlotLabel:
+          selectedSlot?.label ??
+          (fulfillmentType === 'pickup' ? 'Standard Store Pickup' : 'Standard Delivery Window'),
         isGift,
         giftMessage,
         hidePriceOnSlip,
@@ -334,6 +345,30 @@ export function CheckoutPage() {
     }
   }
 
+  if (isLoading) {
+    return (
+      <StorefrontShell>
+        <div className="py-24 text-center text-sm text-[var(--text-espresso-secondary)]">
+          Verifying your session…
+        </div>
+      </StorefrontShell>
+    );
+  }
+
+  if (!isAuthenticatedUser) {
+    return (
+      <Navigate
+        to="/login?redirect=/checkout"
+        state={{
+          from: '/checkout',
+          message:
+            'Please log in or create an account to proceed to checkout. Your shopping bag is saved.',
+        }}
+        replace
+      />
+    );
+  }
+
   if (items.length === 0) {
     return (
       <StorefrontShell>
@@ -368,7 +403,14 @@ export function CheckoutPage() {
 
               {/* Contact Info */}
               <div className="rounded-2xl border border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] p-6 space-y-4">
-                <h2 className="font-display text-2xl font-medium">1. Guest or Customer Contact</h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-2xl font-medium">1. Customer Contact &amp; Account</h2>
+                  {user?.email && (
+                    <span className="rounded-full bg-[var(--bg-cream-primary)] px-3 py-1 text-[11px] font-semibold text-[var(--text-espresso-secondary)]">
+                      Signed in as {profile?.username ? `@${profile.username}` : user.email}
+                    </span>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <input
                     required
@@ -523,103 +565,165 @@ export function CheckoutPage() {
                 )}
               </div>
 
-              {/* Delivery Date & Time Slot */}
+              {/* Optional Delivery Date & Time Slot */}
               <div className="rounded-2xl border border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] p-6 space-y-4">
-                <h2 className="font-display text-2xl font-medium flex items-center gap-2">
-                  <Calendar className="h-5 w-5 text-[var(--accent-gold-warm)]" /> 3. Celebration Date &amp; Time Slot
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-2xl font-medium flex items-center gap-2">
+                      <Calendar className="h-5 w-5 text-[var(--accent-gold-warm)]" /> 3. Celebration Date &amp; Time Slot{' '}
+                      <span className="text-xs font-sans font-semibold uppercase tracking-[0.08em] text-[var(--text-espresso-muted)]">
+                        (Optional)
+                      </span>
+                    </h2>
+                    <p className="text-xs text-[var(--text-espresso-secondary)] mt-0.5">
+                      {scheduleEnabled
+                        ? 'Select your preferred celebration date and delivery window below.'
+                        : 'Skipped — we will dispatch in the earliest available standard window.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !scheduleEnabled;
+                      setScheduleEnabled(next);
+                      if (next) {
+                        if (!deliveryDate) setDeliveryDate(minDate);
+                      } else {
+                        setDeliveryDate('');
+                        setSelectedSlotId('');
+                      }
+                    }}
+                    className="rounded-full border border-[var(--border-light-subtle)] bg-white px-4 py-1.5 text-xs font-semibold hover:border-[var(--accent-gold-warm)] transition-colors"
+                  >
+                    {scheduleEnabled ? 'Use Earliest Window' : 'Schedule Date & Slot'}
+                  </button>
+                </div>
+
                 {hasCustomDesignReview && (
                   <p className="text-xs text-[var(--accent-berry-rose)] flex items-center gap-1.5">
                     <AlertCircle className="h-3.5 w-3.5" /> Custom/Photo cakes require minimum 24h advance notice &amp; studio design review.
                   </p>
                 )}
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Delivery / Pickup Date</label>
-                  <input
-                    type="date"
-                    min={minDate}
-                    value={deliveryDate}
-                    onChange={(e) => setDeliveryDate(e.target.value)}
-                    className="rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {slots.map((slot) => (
-                    <button
-                      key={slot.id}
-                      type="button"
-                      onClick={() => setSelectedSlotId(slot.id)}
-                      className={`text-left rounded-xl border p-3 transition-colors flex items-center justify-between ${
-                        selectedSlotId === slot.id
-                          ? 'border-[var(--accent-cocoa-cta)] bg-[var(--bg-espresso-deep)] text-white'
-                          : 'border-[var(--border-light-subtle)] bg-white'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2 text-xs font-semibold">
-                        <Clock className="h-3.5 w-3.5 text-[var(--accent-gold-warm)]" />
-                        {slot.label}
-                      </span>
-                      {slot.surcharge > 0 && (
-                        <span className="text-[11px] font-semibold">+₹{slot.surcharge}</span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
-              {/* Gift Mode & Optional Corporate GSTIN */}
-              <div className="rounded-2xl border border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] p-6 space-y-4">
-                <h2 className="font-display text-xl font-medium flex items-center gap-2">
-                  <Gift className="h-4 w-4 text-[var(--accent-gold-warm)]" /> Gift Mode &amp; B2B GSTIN
-                </h2>
-                <label className="flex items-center gap-2 text-xs font-medium">
-                  <input type="checkbox" checked={isGift} onChange={(e) => setIsGift(e.target.checked)} />
-                  This is a Gift (include printed greeting note)
-                </label>
-                {isGift && (
-                  <div className="space-y-3 pl-5">
-                    <textarea
-                      rows={2}
-                      value={giftMessage}
-                      onChange={(e) => setGiftMessage(e.target.value)}
-                      placeholder="Write your personalized gift card message..."
-                      className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2 text-xs"
-                    />
-                    <label className="flex items-center gap-2 text-xs">
+                {scheduleEnabled && (
+                  <div className="space-y-4 pt-2 border-t border-[var(--border-light-subtle)]">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">
+                        Delivery / Pickup Date (Optional)
+                      </label>
                       <input
-                        type="checkbox"
-                        checked={hidePriceOnSlip}
-                        onChange={(e) => setHidePriceOnSlip(e.target.checked)}
+                        type="date"
+                        min={minDate}
+                        value={deliveryDate}
+                        onChange={(e) => setDeliveryDate(e.target.value)}
+                        className="rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2.5 text-sm"
                       />
-                      Hide prices on physical packing slip
-                    </label>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {slots.map((slot) => (
+                        <button
+                          key={slot.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedSlotId((prev) => (prev === slot.id ? '' : slot.id))
+                          }
+                          className={`text-left rounded-xl border p-3 transition-colors flex items-center justify-between ${
+                            selectedSlotId === slot.id
+                              ? 'border-[var(--accent-cocoa-cta)] bg-[var(--bg-espresso-deep)] text-white'
+                              : 'border-[var(--border-light-subtle)] bg-white'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2 text-xs font-semibold">
+                            <Clock className="h-3.5 w-3.5 text-[var(--accent-gold-warm)]" />
+                            {slot.label}
+                          </span>
+                          {slot.surcharge > 0 && (
+                            <span className="text-[11px] font-semibold">+₹{slot.surcharge}</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
+              </div>
 
-                <div className="pt-3 border-t border-[var(--border-light-subtle)] grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Optional Gift Mode & Corporate GSTIN */}
+              <div className="rounded-2xl border border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <label className="text-[11px] font-semibold uppercase text-[var(--text-espresso-muted)] flex items-center gap-1 mb-1">
-                      <Building2 className="h-3 w-3" /> Optional Customer GSTIN
-                    </label>
-                    <input
-                      value={customerGstin}
-                      onChange={(e) => setCustomerGstin(e.target.value.toUpperCase())}
-                      placeholder="Corporate GSTIN"
-                      className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2 text-xs uppercase"
-                    />
+                    <h2 className="font-display text-xl font-medium flex items-center gap-2">
+                      <Gift className="h-4 w-4 text-[var(--accent-gold-warm)]" /> 4. Gift Mode &amp; B2B GSTIN{' '}
+                      <span className="text-xs font-sans font-semibold uppercase tracking-[0.08em] text-[var(--text-espresso-muted)]">
+                        (Optional)
+                      </span>
+                    </h2>
+                    {!showGiftAndGstin && (
+                      <p className="text-xs text-[var(--text-espresso-secondary)] mt-0.5">
+                        Add a gift note, hide prices on slip, or enter a business GSTIN if needed.
+                      </p>
+                    )}
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold uppercase text-[var(--text-espresso-muted)] mb-1">
-                      Company Name
-                    </label>
-                    <input
-                      value={customerCompany}
-                      onChange={(e) => setCustomerCompany(e.target.value)}
-                      placeholder="Optional Company Name"
-                      className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2 text-xs"
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowGiftAndGstin((v) => !v)}
+                    className="rounded-full border border-[var(--border-light-subtle)] bg-white px-4 py-1.5 text-xs font-semibold hover:border-[var(--accent-gold-warm)] transition-colors"
+                  >
+                    {showGiftAndGstin ? 'Hide Options' : 'Add Gift / GSTIN'}
+                  </button>
                 </div>
+
+                {showGiftAndGstin && (
+                  <div className="space-y-4 pt-2 border-t border-[var(--border-light-subtle)]">
+                    <label className="flex items-center gap-2 text-xs font-medium">
+                      <input type="checkbox" checked={isGift} onChange={(e) => setIsGift(e.target.checked)} />
+                      This is a Gift (include printed greeting note)
+                    </label>
+                    {isGift && (
+                      <div className="space-y-3 pl-5">
+                        <textarea
+                          rows={2}
+                          value={giftMessage}
+                          onChange={(e) => setGiftMessage(e.target.value)}
+                          placeholder="Write your personalized gift card message..."
+                          className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3.5 py-2 text-xs"
+                        />
+                        <label className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={hidePriceOnSlip}
+                            onChange={(e) => setHidePriceOnSlip(e.target.checked)}
+                          />
+                          Hide prices on physical packing slip
+                        </label>
+                      </div>
+                    )}
+
+                    <div className="pt-3 border-t border-[var(--border-light-subtle)] grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-semibold uppercase text-[var(--text-espresso-muted)] flex items-center gap-1 mb-1">
+                          <Building2 className="h-3 w-3" /> Optional Customer GSTIN
+                        </label>
+                        <input
+                          value={customerGstin}
+                          onChange={(e) => setCustomerGstin(e.target.value.toUpperCase())}
+                          placeholder="Corporate GSTIN"
+                          className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2 text-xs uppercase"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold uppercase text-[var(--text-espresso-muted)] mb-1">
+                          Company Name
+                        </label>
+                        <input
+                          value={customerCompany}
+                          onChange={(e) => setCustomerCompany(e.target.value)}
+                          placeholder="Optional Company Name"
+                          className="w-full rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 

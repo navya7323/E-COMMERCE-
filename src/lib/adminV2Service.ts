@@ -24,6 +24,7 @@ import type {
   AdminStaffUserRow,
   AdminSubcategory,
   AdminSupplier,
+  AdminSupportInquiry,
 } from '@/types/adminV2';
 import type { ReviewItem } from '@/types/admin';
 import type { StaffPermissionKey, StaffTaskItem } from '@/lib/staffPermissions';
@@ -766,9 +767,17 @@ export const adminV2Service = {
     if (!isSupabaseConfigured) return readDemo().users;
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, full_name, email, phone, role, is_active, loyalty_points, created_at')
+      .select('id, full_name, username, email, phone, address, role, is_active, loyalty_points, created_at')
       .order('created_at', { ascending: false });
-    if (error) throw new Error(error.message);
+    if (error) {
+      // Graceful fallback if username/address columns are not yet applied in remote DB
+      const { data: fallbackData, error: fallbackErr } = await supabase
+        .from('profiles')
+        .select('id, full_name, email, phone, role, is_active, loyalty_points, created_at')
+        .order('created_at', { ascending: false });
+      if (fallbackErr) throw new Error(fallbackErr.message);
+      return (fallbackData ?? []) as AdminStaffUserRow[];
+    }
     return (data ?? []) as AdminStaffUserRow[];
   },
 
@@ -1027,6 +1036,47 @@ export const adminV2Service = {
       return;
     }
     const { error } = await supabase.from('orders').update(assignment).eq('id', orderId);
+    if (error) throw new Error(error.message);
+  },
+
+  // --------------------------------------------------------------------------
+  // CUSTOMER ENQUIRIES
+  // --------------------------------------------------------------------------
+  async listSupportInquiries(): Promise<AdminSupportInquiry[]> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      return s.supportInquiries ?? INITIAL_ADMIN_V2_DEMO.supportInquiries ?? [];
+    }
+    const { data, error } = await supabase
+      .from('support_inquiries')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return (data ?? []) as AdminSupportInquiry[];
+  },
+
+  async updateSupportInquiry(
+    id: string,
+    patch: { status?: AdminSupportInquiry['status']; admin_notes?: string | null },
+  ): Promise<void> {
+    if (!isSupabaseConfigured) {
+      const s = readDemo();
+      const list = s.supportInquiries ?? [...(INITIAL_ADMIN_V2_DEMO.supportInquiries ?? [])];
+      s.supportInquiries = list.map((item) =>
+        item.id === id ? { ...item, ...patch, updated_at: new Date().toISOString() } : item,
+      );
+      writeDemo(s, {
+        actor_id: 'u-admin',
+        actor_role: 'super_admin',
+        action: 'UPDATE',
+        entity_type: 'support_inquiries',
+        entity_id: id,
+        old_data: null,
+        new_data: patch as Record<string, unknown>,
+      });
+      return;
+    }
+    const { error } = await supabase.from('support_inquiries').update(patch).eq('id', id);
     if (error) throw new Error(error.message);
   },
 };

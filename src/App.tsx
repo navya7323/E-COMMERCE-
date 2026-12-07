@@ -14,6 +14,15 @@ const CheckoutPage = lazy(() => import('@/pages/CheckoutPage').then((m) => ({ de
 const CartPage = lazy(() => import('@/pages/CartPage').then((m) => ({ default: m.CartPage })));
 const WishlistPage = lazy(() => import('@/pages/WishlistPage').then((m) => ({ default: m.WishlistPage })));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const CustomerLoginPage = lazy(() =>
+  import('@/pages/CustomerLoginPage').then((m) => ({ default: m.CustomerLoginPage })),
+);
+const CustomerSignupPage = lazy(() =>
+  import('@/pages/CustomerSignupPage').then((m) => ({ default: m.CustomerSignupPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('@/pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })),
+);
 const TrackOrderPage = lazy(() => import('@/pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
 const AboutPage = lazy(() => import('@/pages/EditorialInfoPages').then((m) => ({ default: m.AboutPage })));
 const ReviewsPage = lazy(() => import('@/pages/EditorialInfoPages').then((m) => ({ default: m.ReviewsPage })));
@@ -59,6 +68,12 @@ const AdminBusinessSettingsPage = lazy(() =>
   import('@/pages/admin/AdminBusinessSettingsPage').then((m) => ({
     default: m.AdminBusinessSettingsPage,
   })),
+);
+const AdminReportsPage = lazy(() =>
+  import('@/pages/admin/AdminReportsPage').then((m) => ({ default: m.AdminReportsPage })),
+);
+const AdminEnquiriesPage = lazy(() =>
+  import('@/pages/admin/AdminEnquiriesPage').then((m) => ({ default: m.AdminEnquiriesPage })),
 );
 
 const StaffLayout = lazy(() =>
@@ -122,8 +137,10 @@ export function App() {
             <Route path="/wishlist" element={<WishlistPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/login" element={<ProfilePage />} />
-            <Route path="/register" element={<ProfilePage />} />
+            <Route path="/login" element={<CustomerLoginPage />} />
+            <Route path="/signup" element={<CustomerSignupPage />} />
+            <Route path="/register" element={<CustomerSignupPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/account" element={<ProfilePage />} />
             <Route path="/account/orders" element={<ProfilePage />} />
             <Route path="/track-order" element={<TrackOrderPage />} />
@@ -145,6 +162,8 @@ export function App() {
               <Route path="shipping" element={<AdminShippingPage />} />
               <Route path="staff" element={<AdminStaffPage />} />
               <Route path="logs" element={<AdminLogsPage />} />
+              <Route path="reports" element={<AdminReportsPage />} />
+              <Route path="enquiries" element={<AdminEnquiriesPage />} />
               <Route path="settings" element={<AdminBusinessSettingsPage />} />
             </Route>
 

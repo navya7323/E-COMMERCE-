@@ -5,6 +5,7 @@ import { StorefrontShell } from '@/components/storefront/StorefrontShell';
 import { EditorialButton } from '@/components/ui/EditorialButton';
 import { WaveDivider } from '@/components/ui/WaveDivider';
 import { storefrontService } from '@/lib/storefrontService';
+import { useAuth } from '@/context/AuthContext';
 import type { ReviewItem } from '@/types/admin';
 
 export function AboutPage() {
@@ -95,16 +96,24 @@ export function ReviewsPage() {
 }
 
 export function ContactPage() {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const { user, profile } = useAuth();
+  const [name, setName] = useState(profile?.full_name || '');
+  const [email, setEmail] = useState(profile?.email || '');
+  const [phone, setPhone] = useState(profile?.phone || '');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    await storefrontService.submitSupportInquiry({ name, email, phone, subject, message });
+    await storefrontService.submitSupportInquiry({
+      userId: user?.id,
+      name,
+      email,
+      phone,
+      subject,
+      message,
+    });
     setSubmitted(true);
     setName('');
     setEmail('');

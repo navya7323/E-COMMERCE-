@@ -77,8 +77,10 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name TEXT,
+  username TEXT UNIQUE,
   email TEXT UNIQUE,
   phone TEXT,
+  address TEXT,
   role public.user_role NOT NULL DEFAULT 'customer',
   avatar_url TEXT,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -88,6 +90,10 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_username_lower
+  ON public.profiles (LOWER(username))
+  WHERE username IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS public.customer_addresses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -491,6 +497,20 @@ CREATE TABLE IF NOT EXISTS public.activity_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS public.support_inquiries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT,
+  subject TEXT NOT NULL,
+  message TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved', 'closed')),
+  admin_notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 
 -- ============================================================================
 -- SECTION 7: INDEXES, FUNCTIONS & TRIGGERS
@@ -543,7 +563,7 @@ BEGIN
   END LOOP;
 END $$;
 
--- 7.2 Auto-create profile on Supabase Auth signup
+-- 7.2 Auto-create profile on Supabase Auth signup (always enforces role = 'customer')
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -552,20 +572,35 @@ SET search_path = public
 AS $$
 DECLARE
   gen_ref TEXT;
+  v_username TEXT;
+  v_phone TEXT;
+  v_full_name TEXT;
+  v_address TEXT;
 BEGIN
   gen_ref := 'TATTVA' || UPPER(SUBSTRING(REPLACE(NEW.id::TEXT, '-', '') FROM 1 FOR 6));
-  INSERT INTO public.profiles (id, full_name, email, phone, avatar_url, referral_code)
+  v_username := NULLIF(TRIM(COALESCE(NEW.raw_user_meta_data ->> 'username', '')), '');
+  v_phone := NULLIF(TRIM(COALESCE(NEW.raw_user_meta_data ->> 'phone', NEW.phone, '')), '');
+  v_full_name := NULLIF(TRIM(COALESCE(NEW.raw_user_meta_data ->> 'full_name', NEW.raw_user_meta_data ->> 'name', '')), '');
+  v_address := NULLIF(TRIM(COALESCE(NEW.raw_user_meta_data ->> 'address', '')), '');
+
+  INSERT INTO public.profiles (id, full_name, username, email, phone, address, role, avatar_url, referral_code)
   VALUES (
     NEW.id,
-    COALESCE(NEW.raw_user_meta_data ->> 'full_name', NEW.raw_user_meta_data ->> 'name'),
-    NEW.email,
-    NEW.phone,
+    v_full_name,
+    LOWER(v_username),
+    LOWER(NEW.email),
+    v_phone,
+    v_address,
+    'customer',
     NEW.raw_user_meta_data ->> 'avatar_url',
     gen_ref
   )
   ON CONFLICT (id) DO UPDATE SET
     email = COALESCE(EXCLUDED.email, public.profiles.email),
-    full_name = COALESCE(public.profiles.full_name, EXCLUDED.full_name);
+    full_name = COALESCE(public.profiles.full_name, EXCLUDED.full_name),
+    username = COALESCE(public.profiles.username, EXCLUDED.username),
+    phone = COALESCE(public.profiles.phone, EXCLUDED.phone),
+    address = COALESCE(public.profiles.address, EXCLUDED.address);
 
   RETURN NEW;
 END;
@@ -963,6 +998,75 @@ GRANT EXECUTE ON FUNCTION public.current_user_role() TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.is_admin_or_staff() TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.generate_sequential_invoice_number() TO authenticated;
 
+CREATE OR REPLACE FUNCTION public.is_username_available(p_username TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT NOT EXISTS (
+    SELECT 1
+    FROM public.profiles
+    WHERE LOWER(username) = LOWER(TRIM(COALESCE(p_username, '')))
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.resolve_login_email(p_identifier TEXT)
+RETURNS TEXT
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clean TEXT := TRIM(COALESCE(p_identifier, ''));
+  v_email TEXT;
+BEGIN
+  IF v_clean = '' THEN
+    RETURN NULL;
+  END IF;
+  IF POSITION('@' IN v_clean) > 0 THEN
+    RETURN LOWER(v_clean);
+  END IF;
+  SELECT email INTO v_email
+  FROM public.profiles
+  WHERE LOWER(username) = LOWER(v_clean)
+    AND is_active = TRUE
+    AND role = 'customer'
+  LIMIT 1;
+  RETURN LOWER(v_email);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.verify_admin_access()
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_role public.user_role;
+  v_active BOOLEAN;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN jsonb_build_object('authorized', FALSE, 'role', NULL, 'is_active', FALSE);
+  END IF;
+  SELECT role, is_active INTO v_role, v_active FROM public.profiles WHERE id = v_uid LIMIT 1;
+  RETURN jsonb_build_object(
+    'authorized', (v_active IS TRUE AND v_role IN ('super_admin', 'store_manager', 'product_manager', 'order_manager', 'accountant')),
+    'role', v_role::TEXT,
+    'is_active', COALESCE(v_active, FALSE)
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.is_username_available(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.resolve_login_email(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.verify_admin_access() TO authenticated;
+
 -- Enable RLS on ALL 24 tables
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.customer_addresses ENABLE ROW LEVEL SECURITY;
@@ -988,6 +1092,7 @@ ALTER TABLE public.product_reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.banners_and_sections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.activity_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.support_inquiries ENABLE ROW LEVEL SECURITY;
 
 -- Profiles
 DROP POLICY IF EXISTS "profiles_select" ON public.profiles;
@@ -1231,6 +1336,19 @@ CREATE POLICY "notifications_insert" ON public.notifications FOR INSERT
 DROP POLICY IF EXISTS "activity_logs_select" ON public.activity_logs;
 CREATE POLICY "activity_logs_select" ON public.activity_logs FOR SELECT
   USING (public.current_user_role() IN ('super_admin', 'store_manager', 'accountant'));
+
+DROP POLICY IF EXISTS "support_inquiries_insert_public" ON public.support_inquiries;
+CREATE POLICY "support_inquiries_insert_public" ON public.support_inquiries FOR INSERT
+  WITH CHECK (user_id IS NULL OR user_id = auth.uid());
+
+DROP POLICY IF EXISTS "support_inquiries_select_own_or_admin" ON public.support_inquiries;
+CREATE POLICY "support_inquiries_select_own_or_admin" ON public.support_inquiries FOR SELECT
+  USING (user_id = auth.uid() OR public.current_user_role() IN ('super_admin', 'store_manager', 'order_manager'));
+
+DROP POLICY IF EXISTS "support_inquiries_admin_update" ON public.support_inquiries;
+CREATE POLICY "support_inquiries_admin_update" ON public.support_inquiries FOR UPDATE
+  USING (public.current_user_role() IN ('super_admin', 'store_manager', 'order_manager'))
+  WITH CHECK (public.current_user_role() IN ('super_admin', 'store_manager', 'order_manager'));
 
 
 -- ============================================================================
