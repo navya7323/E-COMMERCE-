@@ -621,15 +621,6 @@ export function EditorialNav({ transparentOnTop = false }: { transparentOnTop?: 
                     </Link>
                   </div>
                 )}
-                <div className="pt-4 flex gap-4 text-xs text-[var(--text-cream-muted)]">
-                  <Link to="/admin" onClick={() => setMenuOpen(false)} className="hover:text-white">
-                    {t.nav.adminPortal}
-                  </Link>
-                  <span>·</span>
-                  <Link to="/staff" onClick={() => setMenuOpen(false)} className="hover:text-white">
-                    {t.nav.staffPortal}
-                  </Link>
-                </div>
               </div>
             </div>
 
