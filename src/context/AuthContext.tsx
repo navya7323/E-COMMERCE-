@@ -393,6 +393,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('id', data.user.id);
     }
 
+    try {
+      await supabase.functions.invoke('send-welcome-email', {
+        body: { email: cleanEmail, fullName: cleanName },
+      });
+    } catch {
+      // Non-blocking welcome email dispatch
+    }
+
+    if (data.session) {
+      await supabase.auth.signOut();
+      setSession(null);
+      setUser(null);
+      setProfile(null);
+      setUserRole(null);
+      setPermissionOverrides({});
+    }
+
     return { error: null, needsEmailConfirmation: !data.session };
   }
 

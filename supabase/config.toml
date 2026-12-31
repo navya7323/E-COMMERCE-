@@ -28,3 +28,6 @@ verify_jwt = false
 
 [functions.send-order-notification]
 verify_jwt = false
+
+[functions.send-welcome-email]
+verify_jwt = false

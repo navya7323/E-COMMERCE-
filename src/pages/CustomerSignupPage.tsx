@@ -189,25 +189,19 @@ export function CustomerSignupPage() {
         return;
       }
 
-      if (res.needsEmailConfirmation) {
-        const msg =
-          'Registration successful! Please verify your email address from your inbox, then sign in.';
-        setSuccessMsg(msg);
-        navigate(
-          intendedPath !== '/'
-            ? `/login?redirect=${encodeURIComponent(intendedPath)}`
-            : '/login',
-          {
-            replace: true,
-            state: { successMessage: msg },
-          },
-        );
-      } else {
-        setSuccessMsg('Account created successfully! Redirecting to CAKETATTVA…');
-        setTimeout(() => {
-          navigate(intendedPath, { replace: true });
-        }, 900);
-      }
+      const msg = res.needsEmailConfirmation
+        ? 'Registration successful! Please verify your email address from your inbox, then sign in.'
+        : 'Account created successfully! Please sign in with your credentials to continue.';
+      setSuccessMsg(msg);
+      navigate(
+        intendedPath !== '/'
+          ? `/login?redirect=${encodeURIComponent(intendedPath)}`
+          : '/login',
+        {
+          replace: true,
+          state: { successMessage: msg },
+        },
+      );
     } finally {
       submitLockRef.current = false;
       setSubmitting(false);
