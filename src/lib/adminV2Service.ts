@@ -18,13 +18,16 @@ import type {
   AdminInventoryLog,
   AdminNotificationItem,
   AdminOrderSnapshot,
+  AdminPaymentTransaction,
   AdminProductFull,
   AdminProductVariant,
+  AdminRefundRow,
   AdminShippingZone,
   AdminStaffUserRow,
   AdminSubcategory,
   AdminSupplier,
   AdminSupportInquiry,
+  AdminWebhookEventRow,
 } from '@/types/adminV2';
 import type { ReviewItem } from '@/types/admin';
 import type { StaffPermissionKey, StaffTaskItem } from '@/lib/staffPermissions';
@@ -392,16 +395,23 @@ export const adminV2Service = {
     }
 
     const { id, images, variants, ...prodPayload } = input;
+    const { gst_rate: _gstRate, is_tax_inclusive: _taxIncl, ...legacyProdPayload } = prodPayload;
     let prodId = id;
     if (prodId) {
-      const { error } = await supabase.from('products').update(prodPayload).eq('id', prodId);
+      let { error } = await supabase.from('products').update(prodPayload).eq('id', prodId);
+      if (error && (error.message.includes('gst_rate') || error.message.includes('is_tax_inclusive'))) {
+        error = (await supabase.from('products').update(legacyProdPayload).eq('id', prodId)).error;
+      }
       if (error) throw new Error(error.message);
       await supabase.from('product_images').delete().eq('product_id', prodId);
       await supabase.from('product_variants').delete().eq('product_id', prodId);
     } else {
-      const { data, error } = await supabase.from('products').insert(prodPayload).select('id').single();
-      if (error) throw new Error(error.message);
-      prodId = (data as { id: string }).id;
+      let ins = await supabase.from('products').insert(prodPayload).select('id').single();
+      if (ins.error && (ins.error.message.includes('gst_rate') || ins.error.message.includes('is_tax_inclusive'))) {
+        ins = await supabase.from('products').insert(legacyProdPayload).select('id').single();
+      }
+      if (ins.error) throw new Error(ins.error.message);
+      prodId = (ins.data as { id: string }).id;
     }
 
     if (images.length > 0) {
@@ -562,7 +572,17 @@ export const adminV2Service = {
     const { error } = id
       ? await supabase.from('shipping_zones').update(payload).eq('id', id)
       : await supabase.from('shipping_zones').insert(payload);
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (error.message.includes('state') && 'state' in payload) {
+        const { state: _ignored, ...legacyPayload } = payload;
+        const retry = id
+          ? await supabase.from('shipping_zones').update(legacyPayload).eq('id', id)
+          : await supabase.from('shipping_zones').insert(legacyPayload);
+        if (retry.error) throw new Error(retry.error.message);
+        return;
+      }
+      throw new Error(error.message);
+    }
   },
 
   async deleteShippingZone(id: string): Promise<void> {
@@ -621,7 +641,34 @@ export const adminV2Service = {
       .eq('id', 1)
       .select('*')
       .single();
-    if (error) throw new Error(error.message);
+    if (error) {
+      // Fallback for databases where migration 006 columns are not yet applied
+      const corePatch = {
+        store_name: patch.store_name,
+        tagline: patch.tagline,
+        legal_business_name: patch.legal_business_name,
+        gstin: patch.gstin,
+        fssai_number: patch.fssai_number,
+        business_state: patch.business_state,
+        business_state_code: patch.business_state_code,
+        address: patch.address,
+        support_email: patch.support_email,
+        support_phone: patch.support_phone,
+        whatsapp_number: patch.whatsapp_number,
+        invoice_prefix: patch.invoice_prefix,
+        cod_max_order_amount: patch.cod_max_order_amount,
+        allow_guest_checkout: patch.allow_guest_checkout,
+        maintenance_mode: patch.maintenance_mode,
+      };
+      const retry = await supabase
+        .from('business_settings')
+        .update(corePatch)
+        .eq('id', 1)
+        .select('*')
+        .single();
+      if (retry.error) throw new Error(retry.error.message);
+      return retry.data as AdminBusinessConfig;
+    }
     return data as AdminBusinessConfig;
   },
 
@@ -647,7 +694,12 @@ export const adminV2Service = {
 
   async updateOrder(
     orderId: string,
-    patch: Partial<Pick<AdminOrderSnapshot, 'order_status' | 'payment_status' | 'admin_notes'>>,
+    patch: Partial<
+      Pick<
+        AdminOrderSnapshot,
+        'order_status' | 'payment_status' | 'admin_notes' | 'shipping_carrier' | 'tracking_id' | 'tracking_url' | 'shipping_status'
+      >
+    >,
   ): Promise<void> {
     if (!isSupabaseConfigured) {
       const s = readDemo();
@@ -657,6 +709,83 @@ export const adminV2Service = {
     }
     const { error } = await supabase.from('orders').update(patch).eq('id', orderId);
     if (error) throw new Error(error.message);
+  },
+
+  async listPayments(): Promise<AdminPaymentTransaction[]> {
+    if (!isSupabaseConfigured) {
+      return readDemo().orders.map((o) => ({
+        id: `pay-${o.id}`,
+        order_id: o.id,
+        order_number: o.order_number,
+        customer_name: o.customer_name,
+        customer_email: o.customer_email,
+        provider: o.payment_method,
+        razorpay_order_id: o.razorpay_order_id ?? null,
+        razorpay_payment_id: o.razorpay_payment_id ?? null,
+        amount: Number(o.grand_total),
+        amount_paise: Math.round(Number(o.grand_total) * 100),
+        refunded_amount: Number(o.refunded_amount ?? 0),
+        currency: 'INR',
+        method: o.payment_method === 'cod' ? 'cod' : 'upi',
+        status: o.payment_status,
+        verified_at: o.payment_status === 'paid' ? o.created_at : null,
+        created_at: o.created_at,
+      }));
+    }
+    const { data, error } = await supabase
+      .from('payments')
+      .select('*, order:orders(order_number, customer_name, customer_email)')
+      .order('created_at', { ascending: false })
+      .limit(200);
+    if (error) {
+      return [];
+    }
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
+      const ord = row.order as { order_number?: string; customer_name?: string; customer_email?: string } | null;
+      return {
+        id: String(row.id),
+        order_id: String(row.order_id),
+        order_number: ord?.order_number,
+        customer_name: ord?.customer_name,
+        customer_email: ord?.customer_email,
+        user_id: (row.user_id as string | null) ?? null,
+        provider: String(row.provider || 'razorpay'),
+        razorpay_order_id: (row.razorpay_order_id as string | null) ?? null,
+        razorpay_payment_id: (row.razorpay_payment_id as string | null) ?? null,
+        amount: Number(row.amount ?? 0),
+        amount_paise: Number(row.amount_paise ?? 0),
+        refunded_amount: Number(row.refunded_amount ?? 0),
+        currency: String(row.currency || 'INR'),
+        method: (row.method as string | null) ?? null,
+        status: String(row.status || 'created'),
+        error_code: (row.error_code as string | null) ?? null,
+        error_description: (row.error_description as string | null) ?? null,
+        failure_reason: (row.failure_reason as string | null) ?? null,
+        verified_at: (row.verified_at as string | null) ?? null,
+        created_at: String(row.created_at),
+        updated_at: (row.updated_at as string | undefined) ?? undefined,
+      };
+    });
+  },
+
+  async listRefunds(orderId?: string): Promise<AdminRefundRow[]> {
+    if (!isSupabaseConfigured) return [];
+    let q = supabase.from('refunds').select('*').order('created_at', { ascending: false }).limit(100);
+    if (orderId) q = q.eq('order_id', orderId);
+    const { data, error } = await q;
+    if (error) return [];
+    return (data ?? []) as AdminRefundRow[];
+  },
+
+  async listWebhookEvents(): Promise<AdminWebhookEventRow[]> {
+    if (!isSupabaseConfigured) return [];
+    const { data, error } = await supabase
+      .from('webhook_events')
+      .select('id, provider, event_id, event_type, razorpay_order_id, razorpay_payment_id, processed, processing_error, received_at, processed_at')
+      .order('received_at', { ascending: false })
+      .limit(100);
+    if (error) return [];
+    return (data ?? []) as AdminWebhookEventRow[];
   },
 
   async listCoupons(): Promise<AdminCouponRow[]> {

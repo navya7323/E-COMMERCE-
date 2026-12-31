@@ -6,6 +6,10 @@ import {
   resolveProductPrimaryImage,
   resolveVariantImage,
 } from '@/lib/productMedia';
+import {
+  generateServerGstInvoice,
+  sendOrderNotificationEmail,
+} from '@/lib/razorpay';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type {
   BusinessSettings,
@@ -298,6 +302,13 @@ function normalizeProductRow(row: Record<string, unknown>): Product {
   );
   const rawVariants = (row.variants as Array<Record<string, unknown>> | undefined) ?? [];
   const isChoc = isChocolateOrSweetProductRow(row);
+  const gstSlab = row.gst_rate_slab as { cgst_percent?: number; sgst_percent?: number; igst_percent?: number } | null | undefined;
+  const resolvedGstRate =
+    row.gst_rate !== null && row.gst_rate !== undefined
+      ? Number(row.gst_rate)
+      : gstSlab
+        ? Number(gstSlab.igst_percent ?? Number(gstSlab.cgst_percent ?? 0) + Number(gstSlab.sgst_percent ?? 0))
+        : null;
 
   return {
     id: String(row.id),
@@ -315,7 +326,8 @@ function normalizeProductRow(row: Record<string, unknown>): Product {
     allergens: (row.allergens as string[]) || ['Dairy', 'Gluten'],
     storage_instructions_i18n: (row.storage_instructions_i18n as Product['storage_instructions_i18n']) || { en: 'Keep refrigerated between 4°C–6°C.' },
     hsn_code: (row.hsn_code as string | null) ?? null,
-    gst_rate_override: null,
+    gst_rate_override: resolvedGstRate,
+    is_tax_inclusive: row.is_tax_inclusive !== undefined ? Boolean(row.is_tax_inclusive) : true,
     base_price: Number(row.base_price ?? 0),
     compare_at_price: row.base_mrp ? Number(row.base_mrp) : null,
     is_customizable: Boolean(row.is_customizable ?? true),
@@ -395,7 +407,14 @@ function mapTrackOrderRow(row: Record<string, unknown>): AdminOrderView {
     total_amount: Number(row.grand_total ?? row.total_amount ?? 0),
     payment_method: row.payment_method as AdminOrderView['payment_method'],
     payment_status: (row.payment_status === 'paid' ? 'captured' : row.payment_status) as AdminOrderView['payment_status'],
-    requires_design_review: mappedStatus === 'pending_design_review',
+    invoice_number: (row.invoice_number_snapshot as string | null) ?? null,
+    razorpay_order_id: (row.razorpay_order_id as string | null) ?? null,
+    razorpay_payment_id: (row.razorpay_payment_id as string | null) ?? null,
+    refunded_amount: Number(row.refunded_amount ?? 0),
+    cgst_total: Number(row.cgst_total ?? 0),
+    sgst_total: Number(row.sgst_total ?? 0),
+    igst_total: Number(row.igst_total ?? 0),
+    requires_design_review: Boolean(row.requires_design_review ?? mappedStatus === 'pending_design_review'),
     design_review_status: mappedStatus === 'pending_design_review' ? 'pending' : 'not_required',
     design_review_notes: (row.admin_notes as string | null) ?? null,
     created_at: String(row.created_at),
@@ -444,7 +463,7 @@ export const storefrontService = {
     }
     const { data, error } = await supabase
       .from('products')
-      .select('*, images:product_images(*), variants:product_variants(*)')
+      .select('*, images:product_images(*), variants:product_variants(*), gst_rate_slab:gst_rates(cgst_percent, sgst_percent, igst_percent)')
       .eq('is_active', true)
       .order('is_featured', { ascending: false });
     if (error) throw new Error(error.message);
@@ -564,31 +583,47 @@ export const storefrontService = {
       support_phone: (row.support_phone as string | null) ?? null,
       whatsapp_number: (row.whatsapp_number as string | null) ?? null,
       store_address: (row.address as string | null) ?? null,
-      store_city: null,
+      store_city: (row.city as string | null) ?? null,
       store_state: (row.business_state as string | null) ?? null,
-      store_pincode: null,
-      is_gst_registered: Boolean(row.gstin),
+      store_pincode: (row.pincode as string | null) ?? null,
+      is_gst_registered: row.is_gst_registered !== undefined ? Boolean(row.is_gst_registered) : Boolean(row.gstin),
       gstin: (row.gstin as string | null) ?? null,
+      pan: (row.pan as string | null) ?? null,
+      trade_name: (row.trade_name as string | null) ?? null,
       fssai_number: (row.fssai_number as string | null) ?? null,
       legal_entity_name: (row.legal_business_name as string | null) ?? null,
+      currency: String(row.currency || 'INR'),
       invoice_prefix: String(row.invoice_prefix || 'CT'),
-      invoice_fy_label: '2026-27',
+      invoice_fy_label: String(row.invoice_fy_label || '2026-27'),
       next_invoice_seq: Number(row.next_invoice_seq ?? 1),
-      hsn_cakes: '1905',
-      hsn_chocolates: '1806',
-      default_gst_rate_pct: 5,
-      chocolates_gst_rate_pct: 18,
-      prices_include_tax: true,
-      cod_enabled: true,
+      invoice_terms: (row.invoice_terms as string | null) ?? null,
+      invoice_footer_notes: (row.invoice_footer_notes as string | null) ?? null,
+      hsn_cakes: String(row.hsn_cakes || '1905'),
+      hsn_chocolates: String(row.hsn_chocolates || '1806'),
+      default_gst_rate_pct: Number(row.default_gst_rate_pct ?? 5),
+      chocolates_gst_rate_pct: Number(row.chocolates_gst_rate_pct ?? 18),
+      prices_include_tax: row.prices_include_tax !== undefined ? Boolean(row.prices_include_tax) : true,
+      cod_enabled: row.cod_enabled !== undefined ? Boolean(row.cod_enabled) : true,
+      cod_min_order_amount: Number(row.cod_min_order_amount ?? 0),
       cod_max_order_amount: Number(row.cod_max_order_amount ?? 2000),
-      cod_blocked_for_custom: true,
-      free_delivery_threshold: 1499,
-      default_delivery_fee: 49,
-      midnight_slot_surcharge: 199,
+      cod_blocked_for_custom: row.cod_blocked_for_custom !== undefined ? Boolean(row.cod_blocked_for_custom) : true,
+      free_delivery_threshold: Number(row.free_delivery_threshold ?? 1499),
+      default_delivery_fee: Number(row.default_delivery_fee ?? 49),
+      midnight_slot_surcharge: Number(row.midnight_slot_surcharge ?? 199),
+      shipping_is_taxable: row.shipping_is_taxable !== undefined ? Boolean(row.shipping_is_taxable) : false,
+      shipping_hsn_code: String(row.shipping_hsn_code || '9968'),
+      shipping_gst_rate_pct: Number(row.shipping_gst_rate_pct ?? 5),
       loyalty_points_per_100: 10,
       loyalty_point_value_inr: 1,
       referral_bonus_inr: 150,
       daily_kitchen_capacity: 40,
+      razorpay_enabled: row.razorpay_enabled !== undefined ? Boolean(row.razorpay_enabled) : true,
+      razorpay_mode: (row.razorpay_mode as 'test' | 'live') ?? 'test',
+      send_email_on_order: row.send_email_on_order !== undefined ? Boolean(row.send_email_on_order) : true,
+      send_email_on_payment: row.send_email_on_payment !== undefined ? Boolean(row.send_email_on_payment) : true,
+      allow_guest_checkout: row.allow_guest_checkout !== undefined ? Boolean(row.allow_guest_checkout) : true,
+      maintenance_mode: row.maintenance_mode !== undefined ? Boolean(row.maintenance_mode) : false,
+      business_state_code: (row.business_state_code as string | null) ?? null,
       updated_at: String(row.updated_at || ''),
       updated_by: null,
     };
@@ -669,7 +704,7 @@ export const storefrontService = {
       id: String(z.id),
       zone_name: `${String(z.city)} · ${String(z.pincode)}`,
       city: String(z.city),
-      state: 'Karnataka',
+      state: String(z.state || 'Karnataka'),
       pincode: String(z.pincode).trim(),
       delivery_fee: Number(z.delivery_fee ?? 0),
       free_above: z.free_delivery_above ? Number(z.free_delivery_above) : null,
@@ -783,6 +818,16 @@ export const storefrontService = {
 
     const match = coupons.find((c) => c.is_active && c.code.toUpperCase() === clean);
     if (!match) return { valid: false, discount: 0, message: 'Coupon code not found or inactive.' };
+    const now = Date.now();
+    if (match.valid_from && Date.parse(match.valid_from) > now) {
+      return { valid: false, discount: 0, message: `${match.code} is not active yet.` };
+    }
+    if (match.valid_until && Date.parse(match.valid_until) < now) {
+      return { valid: false, discount: 0, message: `${match.code} has expired.` };
+    }
+    if (match.usage_limit !== null && match.used_count >= match.usage_limit) {
+      return { valid: false, discount: 0, message: `${match.code} has reached its usage limit.` };
+    }
     if (subtotal < match.min_order_amount) {
       return {
         valid: false,
@@ -970,6 +1015,9 @@ export const storefrontService = {
       return newOrder;
     }
 
+    const orderStatusForInsert: OrderStatus =
+      input.paymentMethod === 'razorpay' ? 'pending_payment' : initialStatus;
+
     const orderPayload = {
       user_id: input.userId || null,
       customer_name: input.customerName.trim(),
@@ -978,6 +1026,7 @@ export const storefrontService = {
       fulfillment_type: input.fulfillmentType === 'pickup' ? 'store_pickup' : 'home_delivery',
       shipping_address_snapshot: input.deliveryAddress,
       delivery_date: input.deliveryDate,
+      delivery_slot_id: input.deliverySlotId,
       delivery_slot_snapshot: input.deliverySlotLabel,
       subtotal: input.subtotal,
       discount_total: input.discountAmount,
@@ -989,8 +1038,9 @@ export const storefrontService = {
       igst_total: input.igstTotal ?? 0,
       grand_total: input.totalAmount,
       payment_method: input.paymentMethod,
-      payment_status: input.paymentMethod === 'cod' ? 'pending' : 'paid',
-      order_status: initialStatus,
+      payment_status: 'pending',
+      order_status: orderStatusForInsert,
+      requires_design_review: requiresReview,
       is_gift: input.isGift,
       gift_message: input.giftMessage || null,
       customer_gstin: input.customerGstin || null,
@@ -1005,6 +1055,7 @@ export const storefrontService = {
         variant_id: toUuidOrNull(item.variantId),
         product_name_snapshot: item.name,
         variant_label_snapshot: `${item.variantLabel} · ${item.dietaryType}`,
+        hsn_code_snapshot: item.hsnCode || null,
         unit_price_snapshot: unitWithDiet,
         mrp_snapshot: unitWithDiet,
         quantity: item.quantity,
@@ -1021,10 +1072,24 @@ export const storefrontService = {
       p_items: rpcItemsPayload,
     });
 
-    let created: { id: string; order_number: string; created_at: string } | null = null;
+    let created: {
+      id: string;
+      order_number: string;
+      created_at: string;
+      grand_total?: number;
+      order_status?: string;
+      payment_status?: string;
+    } | null = null;
 
     if (!rpcError && rpcData) {
-      created = rpcData as { id: string; order_number: string; created_at: string };
+      created = rpcData as {
+        id: string;
+        order_number: string;
+        created_at: string;
+        grand_total?: number;
+        order_status?: string;
+        payment_status?: string;
+      };
     } else {
       const rpcMissing =
         !rpcError ||
@@ -1085,13 +1150,22 @@ export const storefrontService = {
       }
     }
 
+    // For COD orders, persist sequential invoice snapshot and send confirmation notification immediately
+    let invoiceNum: string | null = null;
+    if (input.paymentMethod === 'cod') {
+      invoiceNum = await generateServerGstInvoice(created.id);
+      void sendOrderNotificationEmail(created.id, 'order_placed');
+    }
+
+    const finalStatus = (created.order_status as OrderStatus | undefined) ?? orderStatusForInsert;
+
     return {
       id: created.id,
       order_number: created.order_number,
       customer_name: input.customerName,
       customer_email: input.customerEmail,
       customer_phone: input.customerPhone,
-      status: initialStatus,
+      status: finalStatus,
       fulfillment_type: input.fulfillmentType,
       delivery_pincode: input.deliveryPincode,
       delivery_date: input.deliveryDate,
@@ -1100,9 +1174,13 @@ export const storefrontService = {
       discount_amount: input.discountAmount,
       delivery_fee: input.deliveryFee,
       slot_surcharge: input.slotSurcharge,
-      total_amount: input.totalAmount,
+      total_amount: Number(created.grand_total ?? input.totalAmount),
       payment_method: input.paymentMethod,
-      payment_status: input.paymentMethod === 'cod' ? 'cod_pending' : 'captured',
+      payment_status: input.paymentMethod === 'cod' ? 'cod_pending' : 'pending',
+      invoice_number: invoiceNum,
+      cgst_total: input.cgstTotal ?? 0,
+      sgst_total: input.sgstTotal ?? 0,
+      igst_total: input.igstTotal ?? 0,
       requires_design_review: requiresReview,
       design_review_status: requiresReview ? 'pending' : 'not_required',
       design_review_notes: null,
@@ -1166,11 +1244,18 @@ export const storefrontService = {
       writeDemoAdmin(state);
       return;
     }
-    const { error } = await supabase
-      .from('orders')
-      .update({ order_status: 'cancelled', admin_notes: reason })
-      .eq('id', orderId);
-    if (error) throw new Error(error.message);
+    const { error: rpcErr } = await supabase.rpc('cancel_customer_order', {
+      p_order_id: orderId,
+      p_reason: reason,
+    });
+    if (rpcErr) {
+      const { error } = await supabase
+        .from('orders')
+        .update({ order_status: 'cancelled', admin_notes: reason })
+        .eq('id', orderId);
+      if (error) throw new Error(error.message);
+    }
+    void sendOrderNotificationEmail(orderId, 'order_cancelled');
   },
 
   async submitProductReview(input: {

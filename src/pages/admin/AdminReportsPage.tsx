@@ -33,7 +33,10 @@ export function AdminReportsPage() {
 
   const metrics = useMemo(() => {
     const validOrders = filteredOrders.filter(
-      (o) => o.order_status !== 'cancelled' && o.order_status !== 'refunded',
+      (o) =>
+        o.order_status !== 'cancelled' &&
+        o.order_status !== 'refunded' &&
+        o.order_status !== 'pending_payment',
     );
     const cancelledOrders = filteredOrders.filter(
       (o) => o.order_status === 'cancelled' || o.order_status === 'refunded',

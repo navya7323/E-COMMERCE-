@@ -9,6 +9,7 @@ export function AdminShippingPage() {
   const [slots, setSlots] = useState<AdminDeliverySlot[]>([]);
 
   const [city, setCity] = useState('');
+  const [zoneState, setZoneState] = useState('Karnataka');
   const [pincode, setPincode] = useState('');
   const [fee, setFee] = useState(49);
   const [freeAbove, setFreeAbove] = useState(1499);
@@ -51,6 +52,7 @@ export function AdminShippingPage() {
     try {
       await adminV2Service.upsertShippingZone({
         city: city.trim(),
+        state: zoneState.trim() || 'Karnataka',
         pincode: cleanPin,
         delivery_fee: fee,
         free_delivery_above: freeAbove,
@@ -104,12 +106,19 @@ export function AdminShippingPage() {
           <Truck className="h-5 w-5 text-[var(--accent-gold-warm)]" /> Serviceable Pin Codes (`shipping_zones`)
         </h2>
 
-        <form onSubmit={addZone} className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end text-xs">
+        <form onSubmit={addZone} className="grid grid-cols-1 sm:grid-cols-7 gap-3 items-end text-xs">
           <input
             required
             value={city}
             onChange={(e) => setCity(e.target.value)}
             placeholder="City (e.g., Udupi)"
+            className="rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2"
+          />
+          <input
+            required
+            value={zoneState}
+            onChange={(e) => setZoneState(e.target.value)}
+            placeholder="State (e.g., Karnataka)"
             className="rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2"
           />
           <input
@@ -147,7 +156,7 @@ export function AdminShippingPage() {
               <Plus className="h-3.5 w-3.5" /> Add Pin
             </span>
           </EditorialButton>
-          <label className="sm:col-span-6 flex items-center gap-2">
+          <label className="sm:col-span-7 flex items-center gap-2">
             <input type="checkbox" checked={codAllowed} onChange={(e) => setCodAllowed(e.target.checked)} />
             COD Allowed in this Pin Code
           </label>
@@ -157,7 +166,7 @@ export function AdminShippingPage() {
           {zones.map((z) => (
             <div key={z.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="font-semibold text-sm">{z.pincode}</span> · {z.city}
+                <span className="font-semibold text-sm">{z.pincode}</span> · {z.city} ({z.state || 'Karnataka'})
                 <span className="ml-2 text-[var(--text-espresso-muted)]">
                   Fee: ₹{z.delivery_fee} · Free ≥ ₹{z.free_delivery_above ?? '—'} · Lead: {z.min_lead_time_hours}h ·{' '}
                   {z.cod_allowed ? 'COD Enabled' : 'Prepaid Only'}

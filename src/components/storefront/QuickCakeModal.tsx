@@ -55,6 +55,9 @@ export function QuickCakeModal({ product, onClose }: QuickCakeModalProps) {
       inscriptionText: inscription.trim() || undefined,
       requiresDesignReview: product.requires_design_review,
       allowsCod: product.allows_cod,
+      hsnCode: product.hsn_code,
+      gstRatePct: product.gst_rate_override,
+      isTaxInclusive: product.is_tax_inclusive,
       addons: [],
     });
     onClose();

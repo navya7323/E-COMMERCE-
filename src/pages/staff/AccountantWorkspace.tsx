@@ -26,7 +26,11 @@ export function AccountantWorkspace() {
     .reduce((s, r) => s + r.totalAmount, 0);
 
   const codPending = filtered
-    .filter((r) => r.paymentStatus === 'cod_pending')
+    .filter(
+      (r) =>
+        r.paymentStatus === 'cod_pending' ||
+        (r.paymentMethod === 'cod' && r.paymentStatus === 'pending' && r.orderStatus !== 'cancelled'),
+    )
     .reduce((s, r) => s + r.totalAmount, 0);
 
   const totalRefunded = filtered

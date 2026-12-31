@@ -90,5 +90,48 @@ SELECT policyname, tablename FROM pg_policies WHERE schemaname = 'public' AND ta
 
 ## Step 4: Vercel Frontend Deployment
 1. Push the repository to GitHub/GitLab and import into **Vercel**.
-2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel Project Settings → Environment Variables.
+2. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (or `VITE_SUPABASE_ANON_KEY`), `VITE_APP_URL` (`https://cakestattva.vercel.app`), and `VITE_RAZORPAY_KEY_ID` in **Vercel Project Settings → Environment Variables**.
 3. Deploy (`vercel.json` handles SPA routing and security headers).
+
+---
+
+## Step 6: Step 8 Payment Gateway (Razorpay), GST Invoices & Transactional Notifications Setup
+1. **Execute SQL Migration `006` in Supabase SQL Editor:**
+   - Run `supabase/migrations/006_payments_tax_shipping_invoices.sql`.
+   - This creates `public.payments`, `public.refunds`, and `public.webhook_events`, makes `public.invoices` immutable, extends `business_settings`, `products`, `shipping_zones`, and `orders`, adds `confirm_razorpay_payment(...)` atomic confirmation RPC, and replaces `place_storefront_order` with server-authoritative pricing, stock deduction, coupon validation, per-item GST calculation, and `pending_payment` enforcement for Razorpay orders.
+2. **Verify Migration `006` in SQL Editor:**
+   ```sql
+   SELECT tablename, rowsecurity
+   FROM pg_tables
+   WHERE schemaname = 'public' AND tablename IN ('payments', 'refunds', 'webhook_events');
+
+   SELECT store_name, is_gst_registered, prices_include_tax, default_gst_rate_pct, razorpay_mode
+   FROM public.business_settings WHERE id = 1;
+   ```
+3. **Set Supabase Edge Function Secrets (Never expose secrets in `VITE_*` or commit them):**
+   ```bash
+   supabase secrets set ^
+     RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxxx ^
+     RAZORPAY_KEY_SECRET=<YOUR_RAZORPAY_KEY_SECRET> ^
+     RAZORPAY_WEBHOOK_SECRET=<YOUR_RAZORPAY_WEBHOOK_SECRET> ^
+     RESEND_API_KEY=re_xxxxxxxxxxxxx ^
+     RESEND_FROM_EMAIL="CAKETATTVA <orders@yourdomain.com>" ^
+     APP_BASE_URL=https://cakestattva.vercel.app
+   ```
+4. **Deploy Edge Functions:**
+   ```bash
+   supabase functions deploy create-razorpay-order
+   supabase functions deploy verify-razorpay-payment
+   supabase functions deploy razorpay-webhook
+   supabase functions deploy generate-gst-invoice
+   supabase functions deploy send-order-notification
+   supabase functions deploy process-razorpay-refund
+   ```
+5. **Configure Razorpay Webhook (Razorpay Dashboard → Settings → Webhooks):**
+   - **Webhook URL:** `https://<your-project-ref>.supabase.co/functions/v1/razorpay-webhook`
+   - **Secret:** Must match `RAZORPAY_WEBHOOK_SECRET`.
+   - **Active Events:** `payment.captured`, `payment.authorized`, `payment.failed`, `order.paid`, `refund.created`, `refund.processed`, `refund.failed`.
+6. **Configure Store Tax & Business Details in Admin & Vercel:**
+   - Log in to `/admin/settings` and enter your legal business name, trade name, GSTIN (if GST registered), PAN, FSSAI number, registered city/state/pincode, GST rates, shipping defaults, and COD limits.
+   - Add `VITE_RAZORPAY_KEY_ID` and `VITE_APP_URL=https://cakestattva.vercel.app` to Vercel Environment Variables (and `.env.local` for local dev) and redeploy.
+   - In Supabase Dashboard → **Authentication → URL Configuration**, set **Site URL** to `https://cakestattva.vercel.app` and add `https://cakestattva.vercel.app/**` (plus `http://localhost:5173/**` for local dev) to **Redirect URLs**.

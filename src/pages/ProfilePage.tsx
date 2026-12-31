@@ -454,10 +454,22 @@ export function ProfilePage() {
                       <p className="font-semibold text-sm">{ord.order_number}</p>
                       <p className="text-xs text-[var(--text-espresso-muted)]">
                         {ord.delivery_date} · ₹{ord.total_amount.toLocaleString('en-IN')} ·{' '}
-                        <span className="capitalize">{ord.status.replace(/_/g, ' ')}</span>
+                        <span className="capitalize">{ord.status.replace(/_/g, ' ')}</span> ·{' '}
+                        <span className="uppercase">{ord.payment_method}/{ord.payment_status}</span>
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      {ord.payment_method === 'razorpay' &&
+                        ord.payment_status !== 'captured' &&
+                        ord.payment_status !== 'refunded' &&
+                        ord.status !== 'cancelled' && (
+                          <Link
+                            to={`/orders/${ord.order_number}`}
+                            className="rounded-full bg-amber-600 text-white px-3 py-1.5 text-[11px] font-semibold"
+                          >
+                            Complete Payment
+                          </Link>
+                        )}
                       {['pending_payment', 'pending_design_review', 'confirmed'].includes(ord.status) && (
                         <button
                           type="button"
@@ -474,7 +486,11 @@ export function ProfilePage() {
                         type="button"
                         onClick={async () => {
                           const biz = await storefrontService.getBusinessSettings();
-                          downloadOrderInvoicePdf({ order: ord, settings: biz });
+                          downloadOrderInvoicePdf({
+                            order: ord,
+                            settings: biz,
+                            invoiceNumber: ord.invoice_number || undefined,
+                          });
                         }}
                         className="rounded-full border border-[var(--border-light-subtle)] px-3 py-1.5 text-[11px] font-semibold inline-flex items-center gap-1"
                         title="Download PDF Invoice"

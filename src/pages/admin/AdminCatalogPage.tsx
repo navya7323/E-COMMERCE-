@@ -50,6 +50,8 @@ export function AdminCatalogPage() {
   const [pBrandId, setPBrandId] = useState('');
   const [pSupplierId, setPSupplierId] = useState('');
   const [pGstId, setPGstId] = useState('');
+  const [pGstRate, setPGstRate] = useState<string>('');
+  const [pTaxInclusive, setPTaxInclusive] = useState(true);
   const [pHsn, setPHsn] = useState('1905');
   const [pMrp, setPMrp] = useState(750);
   const [pPrice, setPPrice] = useState(650);
@@ -124,6 +126,8 @@ export function AdminCatalogPage() {
     setPGstId(
       (initialIsChoc ? gstRates.find((g) => g.hsn_code === '1806')?.id : gstRates[0]?.id) ?? '',
     );
+    setPGstRate(initialIsChoc ? '18' : '5');
+    setPTaxInclusive(true);
     setPHsn(initialIsChoc ? '1806' : '1905');
     setPMrp(750);
     setPPrice(650);
@@ -168,6 +172,8 @@ export function AdminCatalogPage() {
     setPBrandId(p.brand_id ?? '');
     setPSupplierId(p.supplier_id ?? '');
     setPGstId(p.gst_rate_id ?? '');
+    setPGstRate(p.gst_rate !== null && p.gst_rate !== undefined ? String(p.gst_rate) : '');
+    setPTaxInclusive(p.is_tax_inclusive !== undefined ? p.is_tax_inclusive : true);
     setPHsn(p.hsn_code ?? '1905');
     setPMrp(p.base_mrp);
     setPPrice(p.base_price);
@@ -234,6 +240,8 @@ export function AdminCatalogPage() {
       base_price: pPrice,
       hsn_code: pHsn || null,
       gst_rate_id: pGstId || null,
+      gst_rate: pGstRate !== '' ? Number(pGstRate) : null,
+      is_tax_inclusive: pTaxInclusive,
       dietary_default: pDiet,
       is_customizable: pCustom,
       requires_design_approval: pApproval,
@@ -818,6 +826,18 @@ export function AdminCatalogPage() {
                     </option>
                   ))}
                 </select>
+                <select
+                  value={pGstRate}
+                  onChange={(e) => setPGstRate(e.target.value)}
+                  className="rounded-xl border border-[var(--border-light-subtle)] bg-white px-3 py-2"
+                >
+                  <option value="">Default GST %</option>
+                  <option value="0">0% GST (Exempt)</option>
+                  <option value="5">5% GST (Bakery / Cakes)</option>
+                  <option value="12">12% GST</option>
+                  <option value="18">18% GST (Chocolates / Gift)</option>
+                  <option value="28">28% GST</option>
+                </select>
                 <input
                   value={pHsn}
                   onChange={(e) => setPHsn(e.target.value)}
@@ -892,6 +912,9 @@ export function AdminCatalogPage() {
                 </label>
                 <label className="flex items-center gap-1.5">
                   <input type="checkbox" checked={pFeatured} onChange={(e) => setPFeatured(e.target.checked)} /> Featured Spotlight
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" checked={pTaxInclusive} onChange={(e) => setPTaxInclusive(e.target.checked)} /> Tax Inclusive Price
                 </label>
               </div>
 

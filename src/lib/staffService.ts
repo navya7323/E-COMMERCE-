@@ -269,7 +269,7 @@ export const staffService = {
     const { data, error } = await supabase
       .from('orders')
       .select(
-        'id, order_number, created_at, customer_name, order_status, payment_method, payment_status, subtotal, discount_total, delivery_fee, slot_surcharge, cgst_total, sgst_total, igst_total, grand_total, invoice:invoices(invoice_number)',
+        'id, order_number, invoice_number_snapshot, created_at, customer_name, order_status, payment_method, payment_status, subtotal, discount_total, delivery_fee, slot_surcharge, cgst_total, sgst_total, igst_total, grand_total, refunded_amount, invoice:invoices(invoice_number)',
       )
       .order('created_at', { ascending: false });
 
@@ -277,7 +277,9 @@ export const staffService = {
 
     return ((data ?? []) as Array<Record<string, unknown>>).map((row) => {
       const inv = row.invoice as { invoice_number?: string } | { invoice_number?: string }[] | null;
-      const invNum = Array.isArray(inv) ? inv[0]?.invoice_number ?? null : inv?.invoice_number ?? null;
+      const invNum =
+        (row.invoice_number_snapshot as string | null) ??
+        (Array.isArray(inv) ? inv[0]?.invoice_number ?? null : inv?.invoice_number ?? null);
 
       return {
         orderId: String(row.id),

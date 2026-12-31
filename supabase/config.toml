@@ -9,7 +9,14 @@ schemas = ["public", "storage"]
 [auth]
 enable_signup = true
 
+# Functions verify caller JWT or service-role inside their handlers for granular ownership checks
 [functions.create-razorpay-order]
+verify_jwt = false
+
+[functions.verify-razorpay-payment]
+verify_jwt = false
+
+[functions.process-razorpay-refund]
 verify_jwt = false
 
 [functions.razorpay-webhook]

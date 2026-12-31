@@ -59,6 +59,9 @@ export function WishlistPage() {
       quantity: 1,
       requiresDesignReview: product.requires_design_review,
       allowsCod: product.allows_cod,
+      hsnCode: product.hsn_code,
+      gstRatePct: product.gst_rate_override,
+      isTaxInclusive: product.is_tax_inclusive,
       addons: [],
     });
   }

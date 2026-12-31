@@ -94,6 +94,8 @@ export interface AdminProductFull {
   base_price: number;
   hsn_code: string | null;
   gst_rate_id: string | null;
+  gst_rate?: number | null;
+  is_tax_inclusive?: boolean;
   dietary_default: 'eggless' | 'contains_egg';
   is_customizable: boolean;
   requires_design_approval: boolean;
@@ -131,6 +133,7 @@ export interface AdminGstRate {
 export interface AdminShippingZone {
   id: string;
   city: string;
+  state?: string;
   pincode: string;
   delivery_fee: number;
   free_delivery_above: number | null;
@@ -152,21 +155,99 @@ export interface AdminDeliverySlot {
 export interface AdminBusinessConfig {
   id: number;
   store_name: string;
+  trade_name?: string | null;
   tagline: string;
   legal_business_name: string | null;
   gstin: string | null;
+  pan?: string | null;
   fssai_number: string | null;
   business_state: string | null;
   business_state_code: string | null;
+  city?: string | null;
+  pincode?: string | null;
   address: string | null;
+  currency?: string;
   support_email: string | null;
   support_phone: string | null;
   whatsapp_number: string | null;
   invoice_prefix: string;
   next_invoice_seq: number;
+  invoice_terms?: string | null;
+  invoice_footer_notes?: string | null;
+  cod_min_order_amount?: number;
   cod_max_order_amount: number;
   allow_guest_checkout: boolean;
   maintenance_mode: boolean;
+  is_gst_registered?: boolean;
+  prices_include_tax?: boolean;
+  default_gst_rate_pct?: number;
+  chocolates_gst_rate_pct?: number;
+  hsn_cakes?: string;
+  hsn_chocolates?: string;
+  invoice_fy_label?: string;
+  cod_enabled?: boolean;
+  cod_blocked_for_custom?: boolean;
+  default_delivery_fee?: number;
+  free_delivery_threshold?: number;
+  midnight_slot_surcharge?: number;
+  shipping_is_taxable?: boolean;
+  shipping_hsn_code?: string;
+  shipping_gst_rate_pct?: number;
+  razorpay_enabled?: boolean;
+  razorpay_mode?: 'test' | 'live';
+  send_email_on_order?: boolean;
+  send_email_on_payment?: boolean;
+}
+
+export interface AdminPaymentTransaction {
+  id: string;
+  order_id: string;
+  order_number?: string;
+  customer_name?: string;
+  customer_email?: string;
+  user_id?: string | null;
+  provider: string;
+  razorpay_order_id: string | null;
+  razorpay_payment_id: string | null;
+  amount: number;
+  amount_paise: number;
+  refunded_amount: number;
+  currency: string;
+  method: string | null;
+  status: string;
+  error_code?: string | null;
+  error_description?: string | null;
+  failure_reason?: string | null;
+  verified_at: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface AdminRefundRow {
+  id: string;
+  payment_id: string | null;
+  order_id: string;
+  razorpay_refund_id: string | null;
+  amount: number;
+  amount_paise: number;
+  reason: string | null;
+  status: string;
+  initiated_by: string | null;
+  processed_at: string | null;
+  created_at: string;
+}
+
+export interface AdminWebhookEventRow {
+  id: string;
+  provider: string;
+  event_id: string;
+  event_type: string;
+  razorpay_order_id: string | null;
+  razorpay_payment_id: string | null;
+  processed: boolean;
+  processing_error: string | null;
+  received_at: string;
+  processed_at: string | null;
 }
 
 export interface AdminCouponRow {
@@ -236,6 +317,16 @@ export interface AdminOrderSnapshot {
   grand_total: number;
   payment_method: PaymentMethod;
   payment_status: PaymentStatus | 'paid';
+  razorpay_order_id?: string | null;
+  razorpay_payment_id?: string | null;
+  refunded_amount?: number;
+  refund_reason?: string | null;
+  refunded_at?: string | null;
+  invoice_number_snapshot?: string | null;
+  shipping_carrier?: string | null;
+  tracking_id?: string | null;
+  tracking_url?: string | null;
+  shipping_status?: string | null;
   order_status: OrderStatus | 'ready_for_dispatch' | 'refunded';
   is_gift: boolean;
   gift_message: string | null;

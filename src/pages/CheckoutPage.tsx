@@ -5,14 +5,16 @@ import { StorefrontShell } from '@/components/storefront/StorefrontShell';
 import { EditorialButton } from '@/components/ui/EditorialButton';
 import { storefrontService } from '@/lib/storefrontService';
 import {
-  calculateGstBreakdown,
+  calculateOrderTaxBreakdown,
   calculateShippingAndSlotFees,
+  cartItemsToTaxLines,
   evaluateCodEligibility,
 } from '@/lib/commerceEngine';
 import {
   createServerRazorpayOrder,
   getPublicRazorpayKey,
   loadRazorpayScript,
+  verifyServerRazorpayPayment,
 } from '@/lib/razorpay';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
@@ -81,6 +83,10 @@ export function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('razorpay');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pendingPaymentOrder, setPendingPaymentOrder] = useState<{
+    id: string;
+    orderNumber: string;
+  } | null>(null);
 
   useEffect(() => {
     if (profile) {
@@ -175,9 +181,12 @@ export function CheckoutPage() {
 
   const preTaxTotal = subtotalAfterDiscount + deliveryFee + slotSurcharge;
   const gstBreakdown = settings
-    ? calculateGstBreakdown({
+    ? calculateOrderTaxBreakdown({
         settings,
-        taxableBaseAmount: preTaxTotal,
+        lines: cartItemsToTaxLines(items, settings),
+        discountTotal: couponDiscount,
+        deliveryFee,
+        slotSurcharge,
         deliveryState: fulfillmentType === 'pickup' ? settings.store_state : stateName || null,
       })
     : {
@@ -192,6 +201,8 @@ export function CheckoutPage() {
       };
 
   const totalAmount = gstBreakdown.grandTotal;
+
+  const razorpayEnabled = settings ? settings.razorpay_enabled !== false : true;
 
   const codEval = settings
     ? evaluateCodEligibility({
@@ -212,20 +223,112 @@ export function CheckoutPage() {
   }, [profile]);
 
   useEffect(() => {
-    if (!codEval.eligible && paymentMethod === 'cod') {
+    if (!codEval.eligible && paymentMethod === 'cod' && razorpayEnabled) {
       setPaymentMethod('razorpay');
+    } else if (!razorpayEnabled && paymentMethod === 'razorpay' && codEval.eligible) {
+      setPaymentMethod('cod');
     }
-  }, [codEval.eligible, paymentMethod]);
+  }, [codEval.eligible, paymentMethod, razorpayEnabled]);
+
+  async function openRazorpayForOrder(orderId: string, orderNumber: string, rzpKey: string) {
+    const sdkLoaded = await loadRazorpayScript();
+    if (!sdkLoaded || !window.Razorpay) {
+      throw new Error('Could not load Razorpay Checkout SDK.');
+    }
+
+    const rzpOrder = await createServerRazorpayOrder(orderId);
+    await new Promise<void>((resolve, reject) => {
+      const rzp = new window.Razorpay!({
+        key: rzpOrder.keyId || rzpKey,
+        amount: rzpOrder.amountPaise,
+        currency: rzpOrder.currency,
+        name: settings?.brand_name || 'CAKETATTVA',
+        description: `Order ${orderNumber}`,
+        order_id: rzpOrder.razorpayOrderId,
+        prefill: {
+          name: customerName,
+          email: customerEmail,
+          contact: customerPhone,
+        },
+        theme: { color: '#24140E' },
+        handler: async (response) => {
+          try {
+            await verifyServerRazorpayPayment({
+              orderId,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            resolve();
+          } catch (verifyErr) {
+            reject(verifyErr);
+          }
+        },
+        modal: {
+          ondismiss: () =>
+            reject(
+              new Error(
+                `Payment window closed before completion. Your order ${orderNumber} is saved — click Retry Payment below or pay from Order Tracking.`,
+              ),
+            ),
+        },
+      });
+      rzp.open();
+    });
+  }
+
+  async function handleRetryPendingPayment() {
+    if (!pendingPaymentOrder) return;
+    const rzpKey = getPublicRazorpayKey();
+    if (!rzpKey) {
+      setErrorMsg('Razorpay public key (VITE_RAZORPAY_KEY_ID) is not configured.');
+      return;
+    }
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      await openRazorpayForOrder(pendingPaymentOrder.id, pendingPaymentOrder.orderNumber, rzpKey);
+      const completedNum = pendingPaymentOrder.orderNumber;
+      setPendingPaymentOrder(null);
+      clearCart();
+      navigate(`/orders/${completedNum}`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Payment retry failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleSubmitOrder(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
+    if (settings?.maintenance_mode) {
+      setErrorMsg('Checkout is temporarily paused for scheduled maintenance. Please try again shortly.');
+      return;
+    }
     if (!isAuthenticatedUser) {
       setErrorMsg('Please log in or create an account before placing an order.');
       navigate('/login?redirect=/checkout', { replace: true });
       return;
     }
     if (items.length === 0) return;
+
+    const rzpKey = getPublicRazorpayKey();
+    if (paymentMethod === 'razorpay' && !razorpayEnabled) {
+      setErrorMsg('Online Razorpay payments are currently disabled in Admin Business Settings.');
+      return;
+    }
+    if (paymentMethod === 'razorpay' && isSupabaseConfigured && !rzpKey) {
+      setErrorMsg(
+        'Online Razorpay payments require VITE_RAZORPAY_KEY_ID to be configured. Please set it in your environment or use Cash on Delivery if eligible.',
+      );
+      return;
+    }
+
+    if (pendingPaymentOrder && paymentMethod === 'razorpay' && isSupabaseConfigured && rzpKey) {
+      await handleRetryPendingPayment();
+      return;
+    }
 
     if (!customerName.trim() || !customerPhone.trim() || !customerEmail.trim()) {
       setErrorMsg('Please fill in your full name, phone number, and email address.');
@@ -305,35 +408,9 @@ export function CheckoutPage() {
 
       const rzpKey = getPublicRazorpayKey();
       if (paymentMethod === 'razorpay' && isSupabaseConfigured && rzpKey) {
-        const sdkLoaded = await loadRazorpayScript();
-        if (!sdkLoaded || !window.Razorpay) {
-          throw new Error('Could not load Razorpay Checkout SDK.');
-        }
-
-        const rzpOrder = await createServerRazorpayOrder(order.id);
-        await new Promise<void>((resolve, reject) => {
-          const rzp = new window.Razorpay!({
-            key: rzpOrder.keyId || rzpKey,
-            amount: rzpOrder.amountPaise,
-            currency: rzpOrder.currency,
-            name: settings?.brand_name || 'CAKETATTVA',
-            description: `Order ${order.order_number}`,
-            order_id: rzpOrder.razorpayOrderId,
-            prefill: {
-              name: customerName,
-              email: customerEmail,
-              contact: customerPhone,
-            },
-            theme: { color: '#24140E' },
-            handler: () => {
-              resolve();
-            },
-            modal: {
-              ondismiss: () => reject(new Error('Payment window closed before completion.')),
-            },
-          });
-          rzp.open();
-        });
+        setPendingPaymentOrder({ id: order.id, orderNumber: order.order_number });
+        await openRazorpayForOrder(order.id, order.order_number, rzpKey);
+        setPendingPaymentOrder(null);
       }
 
       clearCart();
@@ -395,12 +472,6 @@ export function CheckoutPage() {
 
           <form onSubmit={handleSubmitOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
             <div className="lg:col-span-7 space-y-6">
-              {errorMsg && (
-                <div className="rounded-xl border border-[var(--accent-berry-rose)]/40 bg-[var(--accent-berry-rose)]/10 p-4 text-xs text-[var(--accent-berry-rose)]">
-                  {errorMsg}
-                </div>
-              )}
-
               {/* Contact Info */}
               <div className="rounded-2xl border border-[var(--border-light-subtle)] bg-[var(--bg-surface-card-light)] p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -804,26 +875,26 @@ export function CheckoutPage() {
                     </div>
                     {gstBreakdown.isInterstate ? (
                       <div className="flex justify-between text-[var(--text-espresso-muted)]">
-                        <dt>IGST ({settings?.default_gst_rate_pct}%)</dt>
+                        <dt>IGST</dt>
                         <dd>₹{gstBreakdown.igstAmount.toLocaleString('en-IN')}</dd>
                       </div>
                     ) : (
                       <>
                         <div className="flex justify-between text-[var(--text-espresso-muted)]">
-                          <dt>CGST ({(settings?.default_gst_rate_pct ?? 0) / 2}%)</dt>
+                          <dt>CGST</dt>
                           <dd>₹{gstBreakdown.cgstAmount.toLocaleString('en-IN')}</dd>
                         </div>
                         <div className="flex justify-between text-[var(--text-espresso-muted)]">
-                          <dt>SGST ({(settings?.default_gst_rate_pct ?? 0) / 2}%)</dt>
+                          <dt>SGST</dt>
                           <dd>₹{gstBreakdown.sgstAmount.toLocaleString('en-IN')}</dd>
                         </div>
                       </>
                     )}
                   </>
                 )}
-                <div className="flex justify-between text-base pt-2 border-t border-[var(--border-light-subtle)]">
+                <div className="flex items-baseline justify-between text-base pt-2 border-t border-[var(--border-light-subtle)]">
                   <dt className="font-semibold">Total Payable</dt>
-                  <dd className="font-display text-2xl font-semibold">
+                  <dd className="font-display text-2xl font-semibold leading-none [font-variant-numeric:lining-nums_tabular-nums]">
                     ₹{totalAmount.toLocaleString('en-IN')}
                   </dd>
                 </div>
@@ -834,23 +905,43 @@ export function CheckoutPage() {
                 <p className="text-xs font-semibold uppercase tracking-[0.1em] flex items-center gap-1.5">
                   <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-gold-warm)]" /> Payment Method
                 </p>
-                <label className="flex items-center gap-3 rounded-xl border border-[var(--border-light-subtle)] bg-white p-3 text-xs cursor-pointer">
-                  <input
-                    type="radio"
-                    name="payMethod"
-                    checked={paymentMethod === 'razorpay'}
-                    onChange={() => setPaymentMethod('razorpay')}
-                  />
-                  <span>Razorpay Checkout (UPI, Cards, NetBanking, Wallets)</span>
-                </label>
                 <label
-                  className={`flex items-start gap-3 rounded-xl border border-[var(--border-light-subtle)] bg-white p-3 text-xs ${
-                    codEval.eligible ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'
-                  }`}
+                  className={`flex items-start gap-3 rounded-xl border bg-white p-3 text-xs transition-colors ${
+                    paymentMethod === 'razorpay'
+                      ? 'border-[var(--accent-cocoa-cta)]'
+                      : 'border-[var(--border-light-subtle)]'
+                  } ${razorpayEnabled ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}
                 >
                   <input
                     type="radio"
                     name="payMethod"
+                    className="mt-0.5 accent-[var(--accent-cocoa-cta)]"
+                    disabled={!razorpayEnabled}
+                    checked={paymentMethod === 'razorpay'}
+                    onChange={() => setPaymentMethod('razorpay')}
+                  />
+                  <div>
+                    <span className="block font-medium">
+                      Razorpay Checkout (UPI, Cards, NetBanking, Wallets)
+                    </span>
+                    {!razorpayEnabled && (
+                      <span className="block text-[11px] text-[var(--accent-berry-rose)] mt-0.5">
+                        Online Razorpay payments are currently disabled by the store.
+                      </span>
+                    )}
+                  </div>
+                </label>
+                <label
+                  className={`flex items-start gap-3 rounded-xl border bg-white p-3 text-xs transition-colors ${
+                    paymentMethod === 'cod'
+                      ? 'border-[var(--accent-cocoa-cta)]'
+                      : 'border-[var(--border-light-subtle)]'
+                  } ${codEval.eligible ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'}`}
+                >
+                  <input
+                    type="radio"
+                    name="payMethod"
+                    className="mt-0.5 accent-[var(--accent-cocoa-cta)]"
                     disabled={!codEval.eligible}
                     checked={paymentMethod === 'cod'}
                     onChange={() => setPaymentMethod('cod')}
@@ -867,14 +958,32 @@ export function CheckoutPage() {
               </div>
 
               {errorMsg && (
-                <div className="rounded-xl border border-[var(--accent-berry-rose)]/40 bg-[var(--accent-berry-rose)]/10 p-3 text-xs text-[var(--accent-berry-rose)] font-medium">
-                  {errorMsg}
+                <div
+                  role="alert"
+                  className="rounded-xl border border-[var(--accent-berry-rose)]/40 bg-[var(--accent-berry-rose)]/10 p-3 text-xs text-[var(--accent-berry-rose)] font-medium space-y-2"
+                >
+                  <p>{errorMsg}</p>
+                  {pendingPaymentOrder && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-[var(--text-espresso-secondary)]">
+                        Order saved: <strong className="font-semibold">{pendingPaymentOrder.orderNumber}</strong>
+                      </span>
+                      <Link
+                        to={`/orders/${pendingPaymentOrder.orderNumber}`}
+                        className="rounded-full border border-[var(--border-light-subtle)] bg-white text-[var(--text-espresso-primary)] px-3.5 py-1 text-[11px] font-semibold"
+                      >
+                        View Order
+                      </Link>
+                    </div>
+                  )}
                 </div>
               )}
 
               <EditorialButton type="submit" variant="solid-dark" withArrow className="w-full" disabled={submitting}>
                 {submitting
                   ? 'Processing…'
+                  : pendingPaymentOrder && paymentMethod === 'razorpay'
+                  ? `Retry Payment ₹${totalAmount.toLocaleString('en-IN')}`
                   : paymentMethod === 'razorpay'
                   ? `Pay ₹${totalAmount.toLocaleString('en-IN')} Online`
                   : 'Confirm COD Order'}

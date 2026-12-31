@@ -26,6 +26,9 @@ export interface CartItem {
   requiresDesignReview: boolean;
   allowsCod: boolean;
   addons: CartAddonItem[];
+  hsnCode?: string | null;
+  gstRatePct?: number | null;
+  isTaxInclusive?: boolean;
   customBuilderSpec?: Record<string, unknown>;
 }
 

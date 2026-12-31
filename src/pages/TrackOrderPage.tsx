@@ -6,6 +6,13 @@ import { EditorialButton } from '@/components/ui/EditorialButton';
 import { storefrontService } from '@/lib/storefrontService';
 import { computeAutoAdvancedStage, formatCountdown } from '@/lib/orderLifecycle';
 import { downloadOrderInvoicePdf } from '@/lib/invoiceGenerator';
+import {
+  createServerRazorpayOrder,
+  getPublicRazorpayKey,
+  loadRazorpayScript,
+  verifyServerRazorpayPayment,
+} from '@/lib/razorpay';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import type { AdminOrderView } from '@/types/admin';
 import type { OrderStatus } from '@/types/database';
 
@@ -31,6 +38,8 @@ export function TrackOrderPage() {
   const [loading, setLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [payLoading, setPayLoading] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
 
   async function fetchOrder(num: string, silent = false) {
     if (!silent) setLoading(true);
@@ -70,13 +79,79 @@ export function TrackOrderPage() {
     fetchOrder(searchInput.trim());
   }
 
+  async function handleRetryRazorpayPayment() {
+    if (!order) return;
+    setPayError(null);
+    const rzpKey = getPublicRazorpayKey();
+    if (!isSupabaseConfigured || !rzpKey) {
+      setPayError('Online payment key (VITE_RAZORPAY_KEY_ID) is not configured yet.');
+      return;
+    }
+    setPayLoading(true);
+    try {
+      const sdkLoaded = await loadRazorpayScript();
+      if (!sdkLoaded || !window.Razorpay) {
+        throw new Error('Could not load Razorpay Checkout SDK.');
+      }
+      const [rzpOrder, biz] = await Promise.all([
+        createServerRazorpayOrder(order.id),
+        storefrontService.getBusinessSettings(),
+      ]);
+      await new Promise<void>((resolve, reject) => {
+        const rzp = new window.Razorpay!({
+          key: rzpOrder.keyId || rzpKey,
+          amount: rzpOrder.amountPaise,
+          currency: rzpOrder.currency,
+          name: biz.brand_name || 'CAKETATTVA',
+          description: `Order ${order.order_number}`,
+          order_id: rzpOrder.razorpayOrderId,
+          prefill: {
+            name: order.customer_name,
+            email: order.customer_email !== '***' ? order.customer_email : undefined,
+            contact: order.customer_phone !== '***' ? order.customer_phone : undefined,
+          },
+          theme: { color: '#24140E' },
+          handler: async (resp) => {
+            try {
+              await verifyServerRazorpayPayment({
+                orderId: order.id,
+                razorpay_order_id: resp.razorpay_order_id,
+                razorpay_payment_id: resp.razorpay_payment_id,
+                razorpay_signature: resp.razorpay_signature,
+              });
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
+          },
+          modal: {
+            ondismiss: () => reject(new Error('Payment cancelled before completion.')),
+          },
+        });
+        rzp.open();
+      });
+      await fetchOrder(order.order_number);
+    } catch (err) {
+      setPayError(err instanceof Error ? err.message : 'Unable to complete payment.');
+    } finally {
+      setPayLoading(false);
+    }
+  }
+
   const stageIdx = order ? getStageIndex(order.status) : -1;
   const progression =
-    order && !isTerminal
+    order && !isTerminal && order.status !== 'pending_payment'
       ? computeAutoAdvancedStage(order.status, order.updated_at || order.created_at, nowMs)
       : null;
   const canSelfCancel =
     order && ['pending_payment', 'pending_design_review', 'confirmed'].includes(order.status);
+  const canRetryPayment =
+    order &&
+    order.payment_method === 'razorpay' &&
+    order.payment_status !== 'captured' &&
+    order.payment_status !== 'refunded' &&
+    order.status !== 'cancelled' &&
+    order.status !== 'rejected';
 
   return (
     <StorefrontShell>
@@ -127,12 +202,19 @@ export function TrackOrderPage() {
                   </p>
                   <p className="text-[11px] uppercase text-[var(--text-espresso-muted)]">
                     {order.payment_method} · {order.payment_status}
+                    {Number(order.refunded_amount ?? 0) > 0
+                      ? ` (Refunded ₹${Number(order.refunded_amount).toLocaleString('en-IN')})`
+                      : ''}
                   </p>
                   <button
                     type="button"
                     onClick={async () => {
                       const biz = await storefrontService.getBusinessSettings();
-                      downloadOrderInvoicePdf({ order, settings: biz });
+                      downloadOrderInvoicePdf({
+                        order,
+                        settings: biz,
+                        invoiceNumber: order.invoice_number || undefined,
+                      });
                     }}
                     className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-light-subtle)] bg-white px-3.5 py-1.5 text-[11px] font-semibold hover:bg-[var(--bg-cream-primary)]"
                   >
@@ -140,6 +222,26 @@ export function TrackOrderPage() {
                   </button>
                 </div>
               </div>
+
+              {canRetryPayment && (
+                <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+                  <div className="space-y-0.5">
+                    <p className="font-semibold">Awaiting Online Payment Verification</p>
+                    <p>
+                      Complete your Razorpay payment so our Pastry Studio kitchen can begin crafting your order.
+                    </p>
+                    {payError && <p className="text-red-700 font-medium pt-1">{payError}</p>}
+                  </div>
+                  <EditorialButton
+                    type="button"
+                    variant="solid-dark"
+                    disabled={payLoading}
+                    onClick={handleRetryRazorpayPayment}
+                  >
+                    {payLoading ? 'Opening Razorpay…' : `Pay ₹${order.total_amount.toLocaleString('en-IN')} Now`}
+                  </EditorialButton>
+                </div>
+              )}
 
               {order.status === 'pending_design_review' && (
                 <div className="rounded-2xl bg-[var(--accent-berry-rose)]/10 border border-[var(--accent-berry-rose)]/30 p-4 flex items-center gap-3 text-xs text-[var(--accent-berry-rose)]">

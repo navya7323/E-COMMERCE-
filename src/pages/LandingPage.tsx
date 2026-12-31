@@ -152,6 +152,9 @@ export function LandingPage() {
       quantity: 1,
       requiresDesignReview: product.requires_design_review,
       allowsCod: product.allows_cod,
+      hsnCode: product.hsn_code,
+      gstRatePct: product.gst_rate_override,
+      isTaxInclusive: product.is_tax_inclusive,
       addons: [],
     });
   }
@@ -233,6 +236,9 @@ export function LandingPage() {
       quantity: 1,
       requiresDesignReview: featuredProduct.requires_design_review,
       allowsCod: featuredProduct.allows_cod,
+      hsnCode: featuredProduct.hsn_code,
+      gstRatePct: featuredProduct.gst_rate_override,
+      isTaxInclusive: featuredProduct.is_tax_inclusive,
       addons: [],
     });
   }

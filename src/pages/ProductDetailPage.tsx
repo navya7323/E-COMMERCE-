@@ -262,6 +262,9 @@ export function ProductDetailPage() {
       customPhotoUrl: photoUrl || undefined,
       requiresDesignReview: product.requires_design_review || Boolean(photoUrl),
       allowsCod: product.allows_cod && !photoUrl,
+      hsnCode: product.hsn_code,
+      gstRatePct: product.gst_rate_override,
+      isTaxInclusive: product.is_tax_inclusive,
       addons: chosenAddons.map((a) => ({
         id: a.id,
         name: resolveI18n(a.name_i18n, locale),

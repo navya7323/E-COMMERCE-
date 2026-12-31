@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateGstBreakdown,
+  calculateOrderTaxBreakdown,
   calculateShippingAndSlotFees,
   evaluateCodEligibility,
 } from '@/lib/commerceEngine';
 import { computeAutoAdvancedStage } from '@/lib/orderLifecycle';
+import { buildSequentialInvoiceNumber } from '@/lib/invoiceGenerator';
 import { INITIAL_ADMIN_DEMO_STATE } from '@/data/adminPreviewSeed';
 import type { CartItem } from '@/store/useCartStore';
 import type { DeliverySlot, DeliveryZone } from '@/types/database';
@@ -230,8 +232,69 @@ describe('Automatic Order Lifecycle Progression (5 min/stage, 25 min completion)
     expect(at25Min.nextStageLabel).toBeNull();
   });
 
-  it('keeps delivered and cancelled orders unchanged', () => {
+  it('keeps delivered, cancelled, and pending_payment orders unchanged', () => {
     expect(computeAutoAdvancedStage('delivered', placedIso, placedAt + 60 * 60 * 1000).changed).toBe(false);
     expect(computeAutoAdvancedStage('cancelled', placedIso, placedAt + 60 * 60 * 1000).changed).toBe(false);
+    expect(computeAutoAdvancedStage('pending_payment', placedIso, placedAt + 60 * 60 * 1000).changed).toBe(false);
+  });
+
+  it('formats sequential invoice numbers with prefix and financial year', () => {
+    expect(buildSequentialInvoiceNumber(baseSettings, 7)).toBe('CT/2026-27/0007');
+  });
+});
+
+describe('Itemized Multi-Slab GST Engine (Proportional Discount & Shipping GST)', () => {
+  it('allocates discount proportionally before GST across 5% cake and 18% chocolate items (exclusive)', () => {
+    const res = calculateOrderTaxBreakdown({
+      settings: {
+        ...baseSettings,
+        is_gst_registered: true,
+        store_state: 'Karnataka',
+        prices_include_tax: false,
+        shipping_is_taxable: true,
+        shipping_gst_rate_pct: 5,
+      },
+      lines: [
+        { key: 'cake', name: 'Truffle Cake', hsnCode: '1905', quantity: 1, lineTotal: 1000, gstRatePct: 5, isTaxInclusive: false },
+        { key: 'choc', name: 'Praline Box', hsnCode: '1806', quantity: 1, lineTotal: 1000, gstRatePct: 18, isTaxInclusive: false },
+      ],
+      discountTotal: 200,
+      deliveryFee: 100,
+      slotSurcharge: 0,
+      deliveryState: 'Karnataka',
+    });
+
+    // Cake net = 900 -> 5% = 45; Chocolate net = 900 -> 18% = 162; Shipping = 100 -> 5% = 5; Total Tax = 212
+    expect(res.isInterstate).toBe(false);
+    expect(res.totalTax).toBe(212);
+    expect(res.cgstAmount).toBe(106);
+    expect(res.sgstAmount).toBe(106);
+    expect(res.igstAmount).toBe(0);
+    expect(res.grandTotal).toBe(2112);
+  });
+
+  it('computes IGST for inter-state inclusive carts with zero double taxation', () => {
+    const res = calculateOrderTaxBreakdown({
+      settings: {
+        ...baseSettings,
+        is_gst_registered: true,
+        store_state: 'Karnataka',
+        prices_include_tax: true,
+        shipping_is_taxable: false,
+      },
+      lines: [
+        { key: 'cake', name: 'Cake', hsnCode: '1905', quantity: 1, lineTotal: 1050, gstRatePct: 5, isTaxInclusive: true },
+      ],
+      discountTotal: 0,
+      deliveryFee: 49,
+      slotSurcharge: 0,
+      deliveryState: 'Maharashtra',
+    });
+
+    expect(res.isInterstate).toBe(true);
+    expect(res.igstAmount).toBe(50);
+    expect(res.cgstAmount).toBe(0);
+    expect(res.sgstAmount).toBe(0);
+    expect(res.grandTotal).toBe(1099);
   });
 });

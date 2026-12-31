@@ -96,6 +96,13 @@ export interface AdminOrderView {
   total_amount: number;
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
+  invoice_number?: string | null;
+  razorpay_order_id?: string | null;
+  razorpay_payment_id?: string | null;
+  refunded_amount?: number;
+  cgst_total?: number;
+  sgst_total?: number;
+  igst_total?: number;
   requires_design_review: boolean;
   design_review_status: DesignReviewStatus;
   design_review_notes: string | null;

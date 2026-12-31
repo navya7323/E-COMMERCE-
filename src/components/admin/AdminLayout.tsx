@@ -18,6 +18,7 @@ import {
   LogOut,
   Sparkles,
   BarChart3,
+  CreditCard,
   MessageSquare,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
@@ -59,6 +60,12 @@ const ADMIN_NAV: AdminNavEntry[] = [
     label: 'Orders & Invoices',
     icon: ClipboardList,
     roles: ['super_admin', 'store_manager', 'order_manager', 'accountant'],
+  },
+  {
+    to: '/admin/payments',
+    label: 'Payments & Refunds',
+    icon: CreditCard,
+    roles: ['super_admin', 'store_manager', 'accountant'],
   },
   {
     to: '/admin/reports',

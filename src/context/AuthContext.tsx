@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { buildCanonicalAppUrl } from '@/lib/appUrl';
 import {
   resolveEffectivePermissions,
   type StaffPermissionKey,
@@ -355,7 +356,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: cleanEmail,
       password: input.password,
       options: {
-        emailRedirectTo: `${window.location.origin}/login`,
+        emailRedirectTo: buildCanonicalAppUrl('/login'),
         data: {
           full_name: cleanName,
           username: cleanUsername,
@@ -422,7 +423,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { error: null };
     }
     const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo: `${window.location.origin}${redirectPath}`,
+      redirectTo: buildCanonicalAppUrl(redirectPath),
     });
     return { error: error?.message ?? null };
   }
@@ -473,9 +474,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!isSupabaseConfigured) {
       return { error: 'Supabase is not configured.' };
     }
+    const currentPath =
+      typeof window !== 'undefined'
+        ? `${window.location.pathname}${window.location.search}`
+        : '/';
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.href },
+      options: { redirectTo: buildCanonicalAppUrl(currentPath) },
     });
     return { error: error?.message ?? null };
   }
